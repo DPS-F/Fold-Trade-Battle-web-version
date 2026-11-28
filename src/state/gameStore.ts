@@ -36,6 +36,7 @@ export interface PlayerState {
   tokenSkin: 'default' | 'silver' | 'gold';
 
   totalQuestsCompleted: number;
+  tutorialStep: number; 
 }
 
 export interface GameState {
@@ -56,6 +57,7 @@ export interface GameState {
   triggerEnding: (endingId: string) => void;
   registerPinballPocket: () => void;
   claimBPReward: (level: number) => void;
+  setTutorialStep: (step: number) => void;
 }
 
 const DEFAULT_PLAYER: PlayerState = {
@@ -68,6 +70,7 @@ const DEFAULT_PLAYER: PlayerState = {
   tutorialCompleted: false, endings: [], activeEnding: null,
   pinballPockets: 0, bpLevel: 0, bpClaimedLevels: [], tokenSkin: 'default',
   totalQuestsCompleted: 0,
+  tutorialStep: 0,
 };
 
 const STORAGE_KEY = 'ftb-save-v1';
@@ -89,7 +92,9 @@ function loadFromStorage(): Partial<PlayerState> | null {
       if (p.level >= 4 && !updatedTemplates.includes('frigate')) updatedTemplates.push('frigate');
       if (p.level >= 7 && !updatedTemplates.includes('battleship')) updatedTemplates.push('battleship');
       p.unlockedTemplates = updatedTemplates;
-
+      if (p.tutorialCompleted && (!p.   tutorialStep || p.tutorialStep === 0)) {
+        p.tutorialStep = 8;
+      }
       return p;
     }
   } catch (e) {}
@@ -388,6 +393,11 @@ export const useGameStore = create<GameState>((set, get) => ({
      set({ player }); saveToStorage(player);
      alert(`Награда получена: ${reward.label}`);
   },
+  setTutorialStep: (step) => {
+    const player = { ...get().player, tutorialStep: step };
+    set({ player }); saveToStorage(player);
+  },
+
   checkRetroactiveAchievements: () => {
     const p = get().player;
     

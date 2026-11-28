@@ -46,6 +46,18 @@ export function BusinessPrep() {
       <div className="burned-title" style={{ position: 'absolute', top: '5%' }}>Бизнес-схватка</div>
 
       <div className="paper-sheet" style={{ padding: 40, maxWidth: 600, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
+        <div style={{ 
+          padding: 16, background: 'rgba(255,255,255,0.5)', borderRadius: 8, 
+          border: '1px dashed var(--burned)', marginBottom: 16, maxWidth: 400, textAlign: 'left'
+        }}>
+          <h4 style={{ margin: '0 0 8px', fontFamily: 'var(--font-typewriter)', color: 'var(--burned)' }}>Как играть:</h4>
+          <ol style={{ margin: 0, paddingLeft: 16, fontSize: 13, fontFamily: 'var(--font-typewriter)' }}>
+            <li>Выберите аренду визиток (кнопка справа).</li>
+            <li>Нажмите «Начать игру».</li>
+            <li>Бросайте кубик, чтобы ходить по полю.</li>
+            <li>Копите нужный товар и закрывайте визитки на клетках «Старт» или «Прогулка».</li>
+          </ol>
+        </div>
         <button 
           className="rect-btn" 
           style={{ fontSize: 20, padding: '16px 40px', opacity: selectedVisas.length > 0 && player.coins >= rentTotal ? 1 : 0.5 }}

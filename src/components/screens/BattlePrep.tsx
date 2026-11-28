@@ -55,6 +55,18 @@ export function BattlePrep() {
       </div>
 
       <div className="paper-sheet" style={{ position: 'absolute', bottom: '10%', padding: 40, maxWidth: 600, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
+        <div style={{ 
+          padding: 16, background: 'rgba(255,255,255,0.5)', borderRadius: 8, 
+          border: '1px dashed var(--burned)', marginBottom: 16, maxWidth: 400, textAlign: 'left'
+        }}>
+          <h4 style={{ margin: '0 0 8px', fontFamily: 'var(--font-typewriter)', color: 'var(--burned)' }}>Как играть:</h4>
+          <ol style={{ margin: 0, paddingLeft: 16, fontSize: 13, fontFamily: 'var(--font-typewriter)' }}>
+            <li>Откройте «Галерею шаблонов» и выберите корабль.</li>
+            <li>Сложите его в 3D-оригами.</li>
+            <li>Повторите для остальных кораблей (до 3-х).</li>
+            <li>Нажмите «Начать игру». Юниты ходят по скорости (⚡).</li>
+          </ol>
+        </div>
         <button 
           className="rect-btn" 
           style={{ fontSize: 20, padding: '16px 40px', opacity: canFight ? 1 : 0.5 }}

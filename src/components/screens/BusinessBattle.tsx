@@ -30,6 +30,7 @@ export function BusinessBattle() {
   const isPlayerTurn = !currentPlayer?.isBot;
   const cell = BOARD[currentPlayer?.position || 0];
 
+  // Автоматическое открытие оверлеев при попадании на клетку
   useEffect(() => {
     if (isPlayerTurn && phase === 'action' && currentPlayer) {
       if (cell === 'market') openOverlay('market');
@@ -37,12 +38,7 @@ export function BusinessBattle() {
     }
   }, [isPlayerTurn, phase, cell, currentPlayer, openOverlay]);
 
-  useEffect(() => {
-    if (isPlayerTurn && phase !== 'idle' && isOpen('market')) {
-      closeOverlay();
-    }
-  }, [isPlayerTurn, phase, overlayStack, closeOverlay]);
-
+  // Горячие клавиши (только когда не ход игрока и ничего не открыто)
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (!isPlayerTurn && phase === 'idle' && overlayStack.length === 0) {
@@ -57,6 +53,7 @@ export function BusinessBattle() {
   const closeIfAction = () => {
     closeOverlay();
     const state = useBusinessStore.getState();
+    // Если мы закрываем оверлей действия, завершаем ход
     if (state.phase === 'action' && !state.players[state.turnIndex].isBot) {
       state.endTurn();
     }
@@ -68,10 +65,7 @@ export function BusinessBattle() {
 
   if (winnerId) {
     const winner = players.find(p => p.id === winnerId);
-    const isPlayer = winnerId === 'player';
-    // Проверяем, закрыл ли игрок нужные визитки (для ачивки)
     const closedVisas = winner?.closedVisas || [];
-    
     return <BusinessResultsOverlay winnerId={winnerId} closedVisas={closedVisas} />;
   }
 
@@ -93,7 +87,6 @@ export function BusinessBattle() {
     return { right: 20, top: '50%', transform: 'translateY(-50%)' };
   };
 
-  // Функция для стиля фишки
   const getTokenStyle = (isBot: boolean) => {
     if (isBot) return { background: 'var(--accent-burgundy)', border: '2px solid #fff' };
     if (tokenSkin === 'gold') return { background: 'linear-gradient(135deg, #FFD700, #FFA500)', border: '2px solid #FFF', boxShadow: '0 0 10px #FFD700' };
@@ -104,10 +97,8 @@ export function BusinessBattle() {
   return (
     <div className="table-bg" style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden' }}>
       
-      {/* МИНИ-ИГРА С ШАРИКОМ */}
       <PinballMinigame />
 
-      {/* ЛЕВАЯ ПАНЕЛЬ: Логи и Кнопки */}
       <div style={{ position: 'absolute', left: 20, top: 20, width: 260, zIndex: 10, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ background: 'var(--paper)', padding: 12, borderRadius: 8, boxShadow: 'var(--shadow-soft)', border: '2px solid var(--paper-edge)' }}>
           <div style={{ fontFamily: 'var(--font-typewriter)', fontSize: 14, fontWeight: 'bold', marginBottom: 8, borderBottom: '1px dashed #ccc', paddingBottom: 4 }}>
@@ -124,11 +115,17 @@ export function BusinessBattle() {
 
         <div style={{ background: 'var(--paper)', padding: 12, borderRadius: 8, boxShadow: 'var(--shadow-soft)', border: '2px solid var(--paper-edge)' }}>
            <button className="rect-btn" style={{ width: '100%', marginBottom: 8 }} onClick={() => openOverlay('my-visas')}>Мои визитки (I)</button>
-           <button className="rect-btn" style={{ width: '100%' }} onClick={() => openOverlay('market')} disabled={isPlayerTurn}>Рынок (M)</button>
+           <button 
+             className="rect-btn" 
+             style={{ width: '100%' }} 
+             onClick={() => openOverlay('market')} 
+             disabled={isPlayerTurn} // Блокируем в свой ход
+           >
+             Рынок (M)
+           </button>
         </div>
       </div>
 
-      {/* ЦЕНТР: Поле и Кубик */}
       <div style={{ 
         position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)',
         width: '100%', maxWidth: 650, aspectRatio: '1 / 1', 
@@ -150,14 +147,7 @@ export function BusinessBattle() {
             <div key={i} style={{ gridRow: row, gridColumn: col, background: cellType === 'start' ? '#d4af37' : cellType === 'market' ? '#f4ebd9' : cellType === 'production' ? '#dcc39f' : cellType === 'penalty' ? '#c49b7b' : '#faf3e0', border: '1px solid rgba(0,0,0,0.15)', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, textAlign: 'center', fontFamily: 'var(--font-typewriter)', position: 'relative', writingMode: isVertical ? 'vertical-rl' : 'horizontal-tb', transform: isFlipped && isVertical ? 'rotate(180deg)' : 'none' }}>
               <span style={{ opacity: 0.8, pointerEvents: 'none', transform: (!isVertical && isFlipped) ? 'rotate(180deg)' : 'none' }}>{cellType === 'start' ? 'Старт' : cellType === 'market' ? 'Рынок' : cellType === 'production' ? 'Произв.' : cellType === 'penalty' ? 'Штраф' : 'Прогулка'}</span>
               {players.map(p => p.position === i ? (
-                <motion.div 
-                  key={p.id} 
-                  layoutId={`token_${p.id}`} 
-                  style={{ 
-                    width: 14, height: 14, borderRadius: '50%', position: 'absolute', zIndex: 10,
-                    ...getTokenStyle(p.isBot)
-                  }} 
-                />
+                <motion.div key={p.id} layoutId={`token_${p.id}`} style={{ width: 14, height: 14, borderRadius: '50%', position: 'absolute', zIndex: 10, ...getTokenStyle(p.isBot) }} />
               ) : null)}
             </div>
           );
@@ -180,22 +170,9 @@ export function BusinessBattle() {
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', zIndex: 5, height: 100, justifyContent: 'center' }}>
             {isPlayerTurn ? (
               phase === 'rolling' ? (
-                <motion.div 
-                  animate={{ rotate: 360, scale: [1, 1.2, 1] }} 
-                  transition={{ duration: 0.6, repeat: Infinity }}
-                  style={{ width: 60, height: 60, background: 'white', border: '2px solid var(--burned)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 30 }}
-                >
-                  {lastRoll}
-                </motion.div>
+                <motion.div animate={{ rotate: 360, scale: [1, 1.2, 1] }} transition={{ duration: 0.6, repeat: Infinity }} style={{ width: 60, height: 60, background: 'white', border: '2px solid var(--burned)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 30 }}>{lastRoll}</motion.div>
               ) : (
-                <button 
-                  className="round-btn" 
-                  style={{ width: 80, height: 80 }} 
-                  onClick={rollDice} 
-                  disabled={phase !== 'idle'}
-                >
-                  Бросок
-                </button>
+                <button className="round-btn" style={{ width: 80, height: 80 }} onClick={rollDice} disabled={phase !== 'idle'}>Бросок</button>
               )
             ) : (
               <div style={{ fontFamily: 'var(--font-typewriter)', color: 'var(--accent-burgundy)', fontWeight: 'bold', fontSize: 14, textAlign: 'center' }}>
@@ -206,7 +183,11 @@ export function BusinessBattle() {
         </div>
       </div>
 
-      <MarketOverlay open={isOpen('market')} onClose={handleMarketClose} />
+      <MarketOverlay 
+        open={isOpen('market')} 
+        onClose={handleMarketClose} 
+        isActionMarket={isPlayerTurn && phase === 'action' && cell === 'market'} 
+      />
       <ProductionOverlay open={isOpen('production')} onClose={handleProductionClose} />
       <MyVisasOverlay open={isOpen('my-visas')} onClose={handleMyVisasClose} />
     </div>

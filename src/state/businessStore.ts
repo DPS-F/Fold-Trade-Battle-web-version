@@ -353,13 +353,17 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
     
     player.scraps += 100;
     if (player.id === 'player') {
-        useGameStore.getState().addVisaPiece(visaId, 1);
-        alert(`Визитка закрыта! Вы получили 100 обрезков и кусок визитки.`);
+        alert(`Визитка закрыта! Вы получили 100 обрезков.`);
+        useGameStore.getState().unlockAchievement('close_visa');
+        useGameStore.getState().progressQuest('close_visas', 1);
     }
 
     set({ players: [...state.players] });
-    if (player.closedVisas.length === player.visas.length) set({ phase: 'ended', winnerId: player.id });
-    else get().endTurn();
+    if (player.closedVisas.length === player.visas.length) {
+        set({ phase: 'ended', winnerId: player.id });
+    } else {
+        get().endTurn();
+    }
     
     return true;
   },

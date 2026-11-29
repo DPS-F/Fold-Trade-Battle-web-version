@@ -248,6 +248,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (newBusinessWins >= 25) get().unlockAchievement('business_25');
     if (wonVs3) get().unlockAchievement('business_vs_3');
     if (noPenalty) get().unlockAchievement('win_no_penalty');
+    if (closedVisas.length > 0) get().unlockAchievement('close_visa');
     
     // Проверка комбинаций визиток
     if (closedVisas.includes('zhiest') && closedVisas.includes('badyaga')) get().unlockAchievement('combo_food_drink');

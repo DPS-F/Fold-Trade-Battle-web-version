@@ -80,11 +80,9 @@ const DEFAULT_PLAYER: PlayerState = {
 
 const STORAGE_KEY = 'ftb-save-v1';
 
-// Вспомогательная функция для проверки уровня
 function checkLevelUp(p: PlayerState): PlayerState {
   const required = p.level <= 3 ? 1 : p.level <= 6 ? 2 : p.level <= 9 ? 3 : 5;
   
-  // Если оба счетчика достигли нужного значения, повышаем уровень
   if (p.currentLevelBusinessWins >= required && p.currentLevelBattleWins >= required && p.level < 12) {
     const newLevel = p.level + 1;
     let newTemplates = [...p.unlockedTemplates];
@@ -94,13 +92,11 @@ function checkLevelUp(p: PlayerState): PlayerState {
     return {
       ...p,
       level: newLevel,
-      currentLevelBusinessWins: 0, // Сброс обоих счетчиков
+      currentLevelBusinessWins: 0,
       currentLevelBattleWins: 0,
       unlockedTemplates: newTemplates
     };
   }
-  
-  // Если еще не набрали, возвращаем игрока как есть (счетчики просто растут до лимита)
   return p;
 }
 
@@ -126,7 +122,6 @@ function loadFromStorage(): Partial<PlayerState> | null {
         p.tutorialStep = 8;
       }
 
-      // Миграция старых сейвов (чтобы не сломать существующие)
       if (p.currentLevelBusinessWins === undefined) p.currentLevelBusinessWins = 0;
       if (p.currentLevelBattleWins === undefined) p.currentLevelBattleWins = 0;
 
@@ -157,10 +152,13 @@ export const useGameStore = create<GameState>((set, get) => ({
   setPlayerGender: (gender) => { const player = { ...get().player, gender }; set({ player }); saveToStorage(player); },
   
   addCoins: (n) => { 
-    const player = { ...get().player, coins: Math.max(0, get().player.coins + n) }; 
+    const p = get().player;
+    const newCoins = Math.max(0, p.coins + n);
+    const player = { ...p, coins: newCoins }; 
     set({ player }); saveToStorage(player); 
-    get().unlockAchievement('rich_man'); 
-    if (player.coins >= 2000) get().unlockAchievement('rich_2000');
+    
+    if (newCoins >= 1000) get().unlockAchievement('rich_man'); 
+    if (newCoins >= 2000) get().unlockAchievement('rich_2000');
     if (n > 0) get().progressQuest('earn_coins', n);
   },
   addDiamonds: (n) => { const player = { ...get().player, diamonds: Math.max(0, get().player.diamonds + n) }; set({ player }); saveToStorage(player); },
@@ -241,17 +239,14 @@ export const useGameStore = create<GameState>((set, get) => ({
   registerBusinessWin: (profit, wonVs3, noPenalty, closedVisas) => {
     const p = get().player;
     
-    // Увеличиваем счетчик текущего уровня
     const updatedPlayer = {
       ...p,
       businessWins: p.businessWins + 1,
       currentLevelBusinessWins: p.currentLevelBusinessWins + 1
     };
     
-    // Проверяем, не пора ли повысить уровень
     const finalPlayer = checkLevelUp(updatedPlayer);
 
-    // Начисляем награды
     get().addCoins(Math.floor(profit * 0.1));
     get().addPaper(Math.floor(Math.random() * 4) + 1);
 
@@ -261,14 +256,13 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (finalPlayer.businessWins >= 10) get().unlockAchievement('business_10');
     if (finalPlayer.businessWins >= 25) get().unlockAchievement('business_25');
     if (wonVs3) get().unlockAchievement('business_vs_3');
-    if (noPenalty) get().unlockAchievement('business_no_penalty');
+    if (noPenalty) get().unlockAchievement('win_no_penalty');
     if (closedVisas.length > 0) get().unlockAchievement('close_visa');
     
     if (closedVisas.includes('zhiest') && closedVisas.includes('badyaga')) get().unlockAchievement('combo_food_drink');
     if (closedVisas.includes('shesterka') && closedVisas.includes('rtut')) get().unlockAchievement('combo_hardware');
 
     get().progressQuest('business_win', 1);
-    get().progressQuest('earn_coins', Math.floor(profit * 0.1)); // Дублируем прогресс квеста, если addCoins не сработал
 
     if (finalPlayer.level === 12 && p.level < 12) get().triggerEnding('level_12');
   },
@@ -295,14 +289,12 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     get().addCoins(50);
 
-    // Увеличиваем счетчик текущего уровня
     const updatedPlayer = {
       ...p,
       battleWins: p.battleWins + 1,
       currentLevelBattleWins: p.currentLevelBattleWins + 1
     };
 
-    // Проверяем, не пора ли повысить уровень
     const finalPlayer = checkLevelUp(updatedPlayer);
 
     set({ player: finalPlayer }); saveToStorage(finalPlayer);
@@ -313,7 +305,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (flawless) get().unlockAchievement('flawless_victory');
     
     if (isBoss) {
-      const bossLevel = p.level; // Берем уровень на момент боя
+      const bossLevel = p.level;
       if (bossLevel === 3) get().unlockAchievement('boss_3');
       if (bossLevel === 6) get().unlockAchievement('boss_6');
       if (bossLevel === 9) get().unlockAchievement('boss_9');
@@ -321,7 +313,6 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
 
     get().progressQuest('battle_win', 1);
-    get().progressQuest('earn_coins', 50);
 
     if (finalPlayer.level === 12 && p.level < 12) get().triggerEnding('level_12');
   },
@@ -351,10 +342,18 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   spinWheel: (rewardType, amount) => {
     const today = new Date().toDateString();
-    const p = get().player; let player = { ...p };
-    if (p.lastWheelSpinDate !== today) player.lastWheelSpinDate = today;
-    else { if (player.diamonds < 1) return; player.diamonds -= 1; }
+    const p = get().player;
+    
+    // Логика списания
+    if (p.lastWheelSpinDate !== today) {
+        const player = { ...p, lastWheelSpinDate: today };
+        set({ player }); saveToStorage(player);
+    } else {
+        if (p.diamonds < 1) return; // Не хватает алмазов
+        get().addDiamonds(-1);
+    }
 
+    // Выдача приза
     if (rewardType === 'coins') get().addCoins(amount);
     if (rewardType === 'diamonds') get().addDiamonds(amount);
     if (rewardType === 'paper') get().addPaper(amount);
@@ -363,7 +362,7 @@ export const useGameStore = create<GameState>((set, get) => ({
        const target = pool[Math.floor(Math.random() * pool.length)];
        get().addVisaPiece(target.id, 1);
     }
-    set({ player }); saveToStorage(player);
+    
     get().progressQuest('spin_wheel', 1);
   },
 
@@ -372,9 +371,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     const ach = ACHIEVEMENTS[id]; if (!ach) return;
     const newAchievements = [...p.achievements, id];
     
-    // Добавляем монеты за ачивку напрямую, чтобы не триггерить earn_coins (чтобы не абузили)
+    // Начисляем монеты напрямую, чтобы не было рекурсии
     const player = { ...p, achievements: newAchievements, coins: p.coins + ach.rewardCoins, diamonds: p.diamonds + (ach.rewardDiamonds || 0) };
     set({ player }); saveToStorage(player);
+    
     alert(`🏆 Достижение разблокировано: ${ach.title}!\nНаграда: ${ach.rewardCoins} монет.`);
     
     if (newAchievements.length === ALL_ACHIEVEMENTS.length) get().triggerEnding('all_achievements');
@@ -425,10 +425,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     const player = { ...get().player, tutorialCompleted: true };
     set({ player }); saveToStorage(player);
   },
-  toggleDataCollection: () => {
-    const player = { ...get().player, dataCollectionEnabled: !get().player.dataCollectionEnabled };
-    set({ player }); saveToStorage(player);
-  },
+
   setTutorialStep: (step) => {
     const player = { ...get().player, tutorialStep: step };
     set({ player }); saveToStorage(player);
@@ -486,5 +483,10 @@ export const useGameStore = create<GameState>((set, get) => ({
      };
      set({ player }); saveToStorage(player);
      alert(`Награда получена: ${reward.label}`);
+  },
+
+  toggleDataCollection: () => {
+    const player = { ...get().player, dataCollectionEnabled: !get().player.dataCollectionEnabled };
+    set({ player }); saveToStorage(player);
   }
 }));

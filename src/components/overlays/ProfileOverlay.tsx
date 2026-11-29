@@ -8,6 +8,7 @@ export function ProfileOverlay({ open, onClose }: { open: boolean; onClose: () =
   const player = useGameStore(s => s.player);
   const setPlayerName = useGameStore(s => s.setPlayerName);
   const setPlayerGender = useGameStore(s => s.setPlayerGender);
+  const triggerEnding = useGameStore(s => s.triggerEnding);
 
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(player.name);
@@ -81,6 +82,19 @@ export function ProfileOverlay({ open, onClose }: { open: boolean; onClose: () =
           }
         }}>Сбросить прогресс</RectButton>
       </div>
+
+      {/* ТЕСТОВАЯ КНОПКА ДЛЯ РАЗРАБОТЧИКА */}
+      {import.meta.env.DEV && (
+        <div style={{ marginTop: 24, paddingTop: 20, borderTop: '1px dashed rgba(58,35,24,0.25)', background: 'rgba(255,0,0,0.05)', padding: 10 }}>
+          <div className="form-label" style={{ color: 'red' }}>Dev Mode: Концовки</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <RectButton onClick={() => { onClose(); triggerEnding('level_12'); }}>Уровни</RectButton>
+            <RectButton onClick={() => { onClose(); triggerEnding('all_visas'); }}>Визитки</RectButton>
+            <RectButton onClick={() => { onClose(); triggerEnding('all_achievements'); }}>Достижения</RectButton>
+            <RectButton onClick={() => { onClose(); triggerEnding('true_ending'); }}>Истинная</RectButton>
+          </div>
+        </div>
+      )}
     </Overlay>
   );
 }

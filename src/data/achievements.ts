@@ -12,6 +12,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
   first_business_win: { id: 'first_business_win', title: 'Успешный делец', description: 'Выиграйте первую бизнес-схватку.', rewardCoins: 100 },
   close_visa: { id: 'close_visa', title: 'Контракт закрыт', description: 'Закройте визитку в бизнес-схватке.', rewardCoins: 50 },
   rich_man: { id: 'rich_man', title: 'Богач', description: 'Накопите 1000 монет.', rewardCoins: 200, rewardDiamonds: 1 },
+  rich_2000: { id: 'rich_2000', title: 'Олигарх', description: 'Накопите 2000 монет.', rewardCoins: 500, rewardDiamonds: 2 },
   collector_1: { id: 'collector_1', title: 'Коллекционер I', description: 'Соберите 3 визитки.', rewardCoins: 300, rewardDiamonds: 2 },
   
   // --- Бизнес-схватки ---
@@ -34,8 +35,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
   combo_food_drink: { id: 'combo_food_drink', title: 'Ресторатор', description: 'Закройте визитки «Жи-есть» и «Бадяга» в одной схватке.', rewardCoins: 300 },
   combo_hardware: { id: 'combo_hardware', title: 'Технарь', description: 'Закройте визитки «Шестерка» и «Р-туть» в одной схватке.', rewardCoins: 500 },
   win_no_penalty: { id: 'win_no_penalty', title: 'Чистюля', description: 'Выиграйте бизнес-схватку, ни разу не попав на штраф.', rewardCoins: 300 },
-  rich_2000: { id: 'rich_2000', title: 'Олигарх', description: 'Накопите 2000 монет.', rewardCoins: 500, rewardDiamonds: 2 },
-
+  
   // --- Коллекции ---
   collector_2: { id: 'collector_2', title: 'Коллекционер II', description: 'Соберите 5 визиток.', rewardCoins: 800, rewardDiamonds: 3 },
   collector_3: { id: 'collector_3', title: 'Коллекционер III', description: 'Соберите 8 визиток.', rewardCoins: 1500, rewardDiamonds: 5 },

@@ -77,6 +77,30 @@ const DEFAULT_PLAYER: PlayerState = {
 
 const STORAGE_KEY = 'ftb-save-v1';
 
+// Вспомогательная функция для проверки уровня
+function checkLevelUp(p: PlayerState): PlayerState {
+  const required = p.level <= 3 ? 1 : p.level <= 6 ? 2 : p.level <= 9 ? 3 : 5;
+  
+  // Если оба счетчика достигли нужного значения, повышаем уровень
+  if (p.currentLevelBusinessWins >= required && p.currentLevelBattleWins >= required && p.level < 12) {
+    const newLevel = p.level + 1;
+    let newTemplates = [...p.unlockedTemplates];
+    if (newLevel >= 4 && !newTemplates.includes('frigate')) newTemplates.push('frigate');
+    if (newLevel >= 7 && !newTemplates.includes('battleship')) newTemplates.push('battleship');
+    
+    return {
+      ...p,
+      level: newLevel,
+      currentLevelBusinessWins: 0, // Сброс обоих счетчиков
+      currentLevelBattleWins: 0,
+      unlockedTemplates: newTemplates
+    };
+  }
+  
+  // Если еще не набрали, возвращаем игрока как есть (счетчики просто растут до лимита)
+  return p;
+}
+
 function generateDailyQuests(): string[] {
   const shuffled = [...ALL_QUESTS].sort(() => Math.random() - 0.5);
   return shuffled.slice(0, 5).map(q => q.id);
@@ -99,9 +123,9 @@ function loadFromStorage(): Partial<PlayerState> | null {
         p.tutorialStep = 8;
       }
 
-      // Миграция старых сейвов
-      if (p.currentLevelBusinessWins === undefined) p.currentLevelBusinessWins = p.businessWins % p.level;
-      if (p.currentLevelBattleWins === undefined) p.currentLevelBattleWins = p.battleWins % p.level;
+      // Миграция старых сейвов (чтобы не сломать существующие)
+      if (p.currentLevelBusinessWins === undefined) p.currentLevelBusinessWins = 0;
+      if (p.currentLevelBattleWins === undefined) p.currentLevelBattleWins = 0;
 
       return p;
     }
@@ -213,48 +237,37 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   registerBusinessWin: (profit, wonVs3, noPenalty, closedVisas) => {
     const p = get().player;
-    const newBusinessWins = p.businessWins + 1;
-    let newLevel = p.level;
-    let newTemplates = [...p.unlockedTemplates];
-    let newClBusWins = p.currentLevelBusinessWins + 1;
     
-    const requiredCycles = newLevel <= 3 ? 1 : newLevel <= 6 ? 2 : newLevel <= 9 ? 3 : 5;
+    // Увеличиваем счетчик текущего уровня
+    const updatedPlayer = {
+      ...p,
+      businessWins: p.businessWins + 1,
+      currentLevelBusinessWins: p.currentLevelBusinessWins + 1
+    };
+    
+    // Проверяем, не пора ли повысить уровень
+    const finalPlayer = checkLevelUp(updatedPlayer);
 
-    // Если набрали нужное количество бизнес-побед И боев
-    if (newClBusWins >= requiredCycles && p.currentLevelBattleWins >= requiredCycles && p.level < 12) {
-        newLevel += 1;
-        newClBusWins = 0; // Сброс счетчика уровня
-        if (newLevel >= 4 && !newTemplates.includes('frigate')) newTemplates.push('frigate');
-        if (newLevel >= 7 && !newTemplates.includes('battleship')) newTemplates.push('battleship');
-        if (newLevel === 12) get().triggerEnding('level_12');
-    }
-    
-    // Начисляем через addCoins, чтобы триггерить квесты
-    const profitCoins = Math.floor(profit * 0.1);
-    get().addCoins(profitCoins);
+    // Начисляем награды
+    get().addCoins(Math.floor(profit * 0.1));
     get().addPaper(Math.floor(Math.random() * 4) + 1);
 
-    const player = { 
-        ...p, 
-        businessWins: newBusinessWins, 
-        currentLevelBusinessWins: newClBusWins,
-        level: newLevel,
-        unlockedTemplates: newTemplates
-    };
-    set({ player }); saveToStorage(player);
-    
+    set({ player: finalPlayer }); saveToStorage(finalPlayer);
+
     get().unlockAchievement('first_business_win');
-    if (newBusinessWins >= 10) get().unlockAchievement('business_10');
-    if (newBusinessWins >= 25) get().unlockAchievement('business_25');
+    if (finalPlayer.businessWins >= 10) get().unlockAchievement('business_10');
+    if (finalPlayer.businessWins >= 25) get().unlockAchievement('business_25');
     if (wonVs3) get().unlockAchievement('business_vs_3');
-    if (noPenalty) get().unlockAchievement('win_no_penalty');
+    if (noPenalty) get().unlockAchievement('business_no_penalty');
     if (closedVisas.length > 0) get().unlockAchievement('close_visa');
     
-    // Проверка комбинаций визиток
     if (closedVisas.includes('zhiest') && closedVisas.includes('badyaga')) get().unlockAchievement('combo_food_drink');
     if (closedVisas.includes('shesterka') && closedVisas.includes('rtut')) get().unlockAchievement('combo_hardware');
 
     get().progressQuest('business_win', 1);
+    get().progressQuest('earn_coins', Math.floor(profit * 0.1)); // Дублируем прогресс квеста, если addCoins не сработал
+
+    if (finalPlayer.level === 12 && p.level < 12) get().triggerEnding('level_12');
   },
 
   registerBattleWin: (isBoss, flawless) => {
@@ -279,36 +292,25 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     get().addCoins(50);
 
-    let newClBatWins = p.currentLevelBattleWins + 1;
-    let newLevel = p.level;
-    let newTemplates = [...p.unlockedTemplates];
-    const requiredCycles = newLevel <= 3 ? 1 : newLevel <= 6 ? 2 : newLevel <= 9 ? 3 : 5;
-
-    // Если набрали нужное количество боев И бизнес-побед
-    if (newClBatWins >= requiredCycles && p.currentLevelBusinessWins >= requiredCycles && p.level < 12) {
-        newLevel += 1;
-        newClBatWins = 0; // Сброс счетчика уровня
-        if (newLevel >= 4 && !newTemplates.includes('frigate')) newTemplates.push('frigate');
-        if (newLevel >= 7 && !newTemplates.includes('battleship')) newTemplates.push('battleship');
-        if (newLevel === 12) get().triggerEnding('level_12');
-    }
-
-    const player = { 
-        ...get().player, 
-        battleWins: get().player.battleWins + 1, 
-        currentLevelBattleWins: newClBatWins,
-        level: newLevel,
-        unlockedTemplates: newTemplates
+    // Увеличиваем счетчик текущего уровня
+    const updatedPlayer = {
+      ...p,
+      battleWins: p.battleWins + 1,
+      currentLevelBattleWins: p.currentLevelBattleWins + 1
     };
-    set({ player }); saveToStorage(player);
+
+    // Проверяем, не пора ли повысить уровень
+    const finalPlayer = checkLevelUp(updatedPlayer);
+
+    set({ player: finalPlayer }); saveToStorage(finalPlayer);
 
     get().unlockAchievement('first_battle_win');
-    if (player.battleWins >= 10) get().unlockAchievement('battle_10');
-    if (player.battleWins >= 25) get().unlockAchievement('battle_25');
+    if (finalPlayer.battleWins >= 10) get().unlockAchievement('battle_10');
+    if (finalPlayer.battleWins >= 25) get().unlockAchievement('battle_25');
     if (flawless) get().unlockAchievement('flawless_victory');
     
     if (isBoss) {
-      const bossLevel = p.level;
+      const bossLevel = p.level; // Берем уровень на момент боя
       if (bossLevel === 3) get().unlockAchievement('boss_3');
       if (bossLevel === 6) get().unlockAchievement('boss_6');
       if (bossLevel === 9) get().unlockAchievement('boss_9');
@@ -316,6 +318,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
 
     get().progressQuest('battle_win', 1);
+    get().progressQuest('earn_coins', 50);
+
+    if (finalPlayer.level === 12 && p.level < 12) get().triggerEnding('level_12');
   },
 
   claimDailyBonus: (coins, paper) => {

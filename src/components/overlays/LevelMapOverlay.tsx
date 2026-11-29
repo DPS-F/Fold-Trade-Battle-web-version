@@ -7,6 +7,10 @@ export function LevelMapOverlay({ open, onClose }: { open: boolean; onClose: () 
   const player = useGameStore(s => s.player);
   const triggerEnding = useGameStore(s => s.triggerEnding);
 
+  const required = player.level <= 3 ? 1 : player.level <= 6 ? 2 : player.level <= 9 ? 3 : 5;
+  const busDone = player.currentLevelBusinessWins >= required;
+  const batDone = player.currentLevelBattleWins >= required;
+
   const renderEnding = (id: string, title: string, desc: string, condition: boolean) => (
     <div style={{ 
       padding: 16, marginBottom: 12, borderRadius: 4, display: 'flex', flexDirection: 'column', gap: 8,
@@ -34,11 +38,22 @@ export function LevelMapOverlay({ open, onClose }: { open: boolean; onClose: () 
           <h3 style={{ fontFamily: 'var(--font-typewriter)', marginTop: 0 }}>Текущий уровень: {player.level}</h3>
           <p style={{ fontSize: 13, marginBottom: 16 }}>
             Для перехода на следующий уровень нужно победить:
-            <br/><b style={{ color: 'var(--accent-blue)' }}>Бизнес-схваток: {player.businessWins % (player.level)} / {player.level}</b>
-            <br/><b style={{ color: 'var(--accent-burgundy)' }}>Боёв: {player.battleWins % (player.level)} / {player.level}</b>
+            <br/>
+            <b style={{ color: busDone ? 'green' : 'var(--accent-blue)', textDecoration: busDone ? 'underline' : 'none' }}>
+              Бизнес-схваток: {busDone ? 'Все пройдены' : `${player.currentLevelBusinessWins} / ${required}`}
+            </b>
+            <br/>
+            <b style={{ color: batDone ? 'green' : 'var(--accent-burgundy)', textDecoration: batDone ? 'underline' : 'none' }}>
+              Боёв: {batDone ? 'Все пройдены' : `${player.currentLevelBattleWins} / ${required}`}
+            </b>
           </p>
+          {busDone && batDone && player.level < 12 && (
+            <div style={{ color: 'green', fontWeight: 'bold', fontSize: 14 }}>
+              Условия выполнены! Переход на следующий уровень...
+            </div>
+          )}
           
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 24 }}>
             {LEVELS.map((lvl, i) => (
               <div key={lvl.level} style={{ 
                 padding: 8, textAlign: 'center', borderRadius: 4,
@@ -58,7 +73,7 @@ export function LevelMapOverlay({ open, onClose }: { open: boolean; onClose: () 
           <h3 style={{ fontFamily: 'var(--font-typewriter)', marginTop: 0 }}>Концовки</h3>
           {renderEnding('level_12', 'Путь Магната', 'Достигните 12 уровня компании.', player.level === 12 || player.endings.includes('level_12'))}
           {renderEnding('all_visas', 'Полная коллекция', 'Соберите все 10 визиток.', player.visasOwned.length === 10 || player.endings.includes('all_visas'))}
-          {renderEnding('all_achievements', 'Совершенство', 'Выполните все достижения.', player.achievements.length === 30 || player.endings.includes('all_achievements'))}
+          {renderEnding('all_achievements', 'Совершенство', 'Выполните все достижения.', player.achievements.length >= 34 || player.endings.includes('all_achievements'))}
           {renderEnding('true_ending', 'Истинный Бумажный Магнат', 'Откройте все 3 предыдущие концовки.', player.endings.includes('true_ending'))}
         </div>
       </div>

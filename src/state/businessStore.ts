@@ -19,6 +19,14 @@ export interface Lot {
   isCritical?: boolean;
 }
 
+// Интерфейс для логов ИИ
+export interface TelemetryEvent {
+  timestamp: number;
+  action: string;
+  stateBefore: any;
+  details: any;
+}
+
 export interface BusinessState {
   players: BusinessPlayer[]; lots: Lot[]; storage: Lot[];
   turnIndex: number; phase: 'idle' | 'rolling' | 'moving' | 'action' | 'ended';
@@ -34,6 +42,46 @@ export interface BusinessState {
 }
 
 const BOT_NAMES = ['Бот-Торговец', 'Бот-Магнат', 'Бот-Спекулянт'];
+
+// Вспомогательная функция для сбора логов
+const logTelemetry = (state: BusinessState, action: string, details: any) => {
+  if (!useGameStore.getState().player.dataCollectionEnabled) return;
+  
+  const player = state.players.find(p => p.id === 'player');
+  if (!player) return;
+
+  const event: TelemetryEvent = {
+    timestamp: Date.now(),
+    action,
+    stateBefore: {
+      scraps: player.scraps,
+      inventory: { ...player.inventory },
+      position: player.position,
+      marketLots: state.lots.map(l => ({...l})),
+      storageLots: state.storage.map(l => ({...l})),
+      visas: [...player.visas],
+      closedVisas: [...player.closedVisas],
+      playerRole: player.role,
+      bots: state.players.filter(p => p.isBot).map(b => ({
+        scraps: b.scraps,
+        inventory: { ...b.inventory },
+        visas: [...b.visas],
+        closedVisas: [...b.closedVisas]
+      }))
+    },
+    details
+  };
+
+  try {
+    const existingRaw = localStorage.getItem('ftb-telemetry');
+    const existing = existingRaw ? JSON.parse(existingRaw) : [];
+    existing.push(event);
+    if (existing.length > 5000) existing.shift(); // Ограничиваем память
+    localStorage.setItem('ftb-telemetry', JSON.stringify(existing));
+  } catch (e) {
+    console.warn("Не удалось сохранить телеметрию", e);
+  }
+};
 
 export const useBusinessStore = create<BusinessState>((set, get) => ({
   players: [], lots: [], storage: [], turnIndex: 0, phase: 'idle', lastRoll: 0, winnerId: null, turnCount: 0, roundCount: 0,
@@ -141,7 +189,6 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
   executeCell: () => {
     const state = get();
     
-    // 1. Обновление склада
     if (state.roundCount > 0 || (state.roundCount === 0 && state.storage.length === 0)) {
         const allReqs = state.players.flatMap(p => Object.values(p.selectedRequirements));
         const allOutputs = state.players.flatMap(p => p.visas.map(v => VISAS[v].produces));
@@ -149,7 +196,6 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
 
         const storageLots: Lot[] = [];
         criticalGoods.forEach(g => {
-            // Критичные товары по 100% от базы, умножаем на 2 (кол-во в лоте)
             storageLots.push({ id: `storage_crit_${g}`, sellerId: 'storage', goodId: g, amount: 2, price: Math.ceil(GOODS[g].basePrice * 2), isCritical: true });
         });
         
@@ -157,7 +203,9 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
         const normalGoods = [...new Set(allReqs)].filter(g => !criticalGoods.includes(g));
         for(let i=0; i<freeSlots; i++) {
             const g = normalGoods[Math.floor(Math.random() * normalGoods.length)];
-            if(g) storageLots.push({ id: `storage_norm_${i}`, sellerId: 'storage', goodId: g, amount: 2, price: Math.ceil(GOODS[g].basePrice * 1.5 * 2), isCritical: false });
+            if(g) {
+                storageLots.push({ id: `storage_norm_${i}`, sellerId: 'storage', goodId: g, amount: 2, price: Math.ceil(GOODS[g].basePrice * 1.5 * 2), isCritical: false });
+            }
         }
         set({ storage: storageLots });
     }
@@ -165,9 +213,7 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
     const current = state.players[state.turnIndex];
     const cell: CellType = BOARD[current.position];
 
-    // 2. ЛОГИКА БОТА
     if (current.isBot) {
-        // Обработка штрафа для бота
         if (cell === 'penalty') {
             let totalPenalty = 0;
             Object.entries(current.inventory).forEach(([goodId, amount]) => {
@@ -181,7 +227,6 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
             return;
         }
 
-        // Назначение роли для бота на рынке
         if (cell === 'market') {
             let newRole: 'buyer' | 'seller' = Math.random() > 0.5 ? 'buyer' : 'seller';
             const hist = current.roleHistory;
@@ -243,10 +288,9 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
 
         set({ players: newPlayers, phase: 'idle' });
         setTimeout(() => get().endTurn(), delay); 
-        return; // Выходим, чтобы не выполнять логику клеток для бота!
+        return; 
     }
 
-    // 3. ЛОГИКА ИГРОКА (если current.isBot === false)
     if (cell === 'start') {
       set({ players: [...state.players], phase: 'idle' }); get().endTurn();
     } else if (cell === 'walk') {
@@ -268,7 +312,7 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
         current.role = newRole; current.roleHistory = [...hist, newRole].slice(-3);
         get().addLog(`${current.name} попал на рынок. Роль: ${newRole === 'buyer' ? 'Покупатель' : 'Продавец'}`);
       }
-      set({ players: [...state.players] }); // Открываем оверлей через UI
+      set({ players: [...state.players] }); 
     }
   },
 
@@ -304,6 +348,8 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
         return false;
     }
 
+    logTelemetry(state, 'BUY', { lotId, goodId: lot.goodId, amount: lot.amount, price: lot.price });
+
     buyer.scraps -= lot.price; buyer.inventory[lot.goodId] = (buyer.inventory[lot.goodId] || 0) + lot.amount;
 
     if (isStorage) set({ players: [...state.players], storage: state.storage.filter(l => l.id !== lotId) });
@@ -322,6 +368,8 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
     const basePrice = GOODS[goodId].basePrice;
     if (totalPrice < basePrice * 0.5 * amount || totalPrice > basePrice * 1.5 * amount) return false;
 
+    logTelemetry(state, 'SELL', { goodId, amount, price: totalPrice });
+
     player.inventory[goodId] -= amount;
     set({ players: [...state.players], lots: [...state.lots, { id: `lot_${Date.now()}`, sellerId: player.id, goodId, amount, price: totalPrice }] });
     get().endTurn(); return true;
@@ -337,6 +385,8 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
     let cost = amount === 2 ? Math.floor(p * 0.25) : amount === 3 ? Math.floor(p * 0.75) : 0;
     if (player.scraps < cost) return false;
 
+    logTelemetry(state, 'PRODUCE', { visaId, goodId: visa.produces, amount, cost });
+
     player.scraps -= cost; player.inventory[visa.produces] = (player.inventory[visa.produces] || 0) + amount;
     set({ players: [...state.players] }); get().endTurn(); return true;
   },
@@ -348,6 +398,8 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
     const reqGood = player.selectedRequirements[visaId];
     
     if ((player.inventory[reqGood] || 0) < visa.requiredAmount) return false;
+
+    logTelemetry(state, 'CLOSE_VISA', { visaId, goodId: reqGood, amountRequired: visa.requiredAmount });
 
     player.inventory[reqGood] -= visa.requiredAmount; player.closedVisas.push(visaId);
     

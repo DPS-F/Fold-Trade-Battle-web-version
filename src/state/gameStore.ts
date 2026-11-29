@@ -39,6 +39,7 @@ export interface PlayerState {
   bpLevel: number;
   bpClaimedLevels: number[];
   tokenSkin: 'default' | 'silver' | 'gold';
+  dataCollectionEnabled: boolean;
 }
 
 export interface GameState {
@@ -61,6 +62,7 @@ export interface GameState {
   claimBPReward: (level: number) => void;
   setTutorialStep: (step: number) => void;
   checkRetroactiveAchievements: () => void;
+  toggleDataCollection: () => void;
 }
 
 const DEFAULT_PLAYER: PlayerState = {
@@ -73,6 +75,7 @@ const DEFAULT_PLAYER: PlayerState = {
   dailyQuests: [], questProgress: {}, questsClaimed: [], lastQuestDate: '',
   tutorialCompleted: false, tutorialStep: 0, endings: [], activeEnding: null,
   pinballPockets: 0, bpLevel: 0, bpClaimedLevels: [], tokenSkin: 'default',
+  dataCollectionEnabled: false,
 };
 
 const STORAGE_KEY = 'ftb-save-v1';
@@ -422,7 +425,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     const player = { ...get().player, tutorialCompleted: true };
     set({ player }); saveToStorage(player);
   },
-
+  toggleDataCollection: () => {
+    const player = { ...get().player, dataCollectionEnabled: !get().player.dataCollectionEnabled };
+    set({ player }); saveToStorage(player);
+  },
   setTutorialStep: (step) => {
     const player = { ...get().player, tutorialStep: step };
     set({ player }); saveToStorage(player);

@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { Overlay } from '../ui/Overlay';
 import { RectButton } from '../ui/RectButton';
 import { useGameStore } from '../../state/gameStore';
+import { CutscenePlayer } from '../cutscenes/CutscenePlayer';
 
 export function EndingOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
   const activeEnding = useGameStore(s => s.player.activeEnding);
+  const [showCutscene, setShowCutscene] = useState(false);
   
   const content = {
     level_12: {
@@ -34,6 +37,10 @@ export function EndingOverlay({ open, onClose }: { open: boolean; onClose: () =>
 
   if (!content) return null;
 
+  if (showCutscene) {
+    return <CutscenePlayer type={activeEnding || 'level_12'} onClose={() => setShowCutscene(false)} />;
+  }
+
   return (
     <Overlay open={open} onClose={onClose} width={600}>
       <div style={{ 
@@ -46,7 +53,14 @@ export function EndingOverlay({ open, onClose }: { open: boolean; onClose: () =>
         <p style={{ fontFamily: 'var(--font-hand)', fontSize: 24, lineHeight: 1.4, marginBottom: 24 }}>{content.text}</p>
         <p style={{ fontFamily: 'var(--font-typewriter)', fontSize: 12, color: 'var(--accent-burgundy)', marginBottom: 32 }}>{content.subtext}</p>
         
-        <RectButton onClick={onClose} style={{ padding: '12px 40px', fontSize: 16 }}>Вернуться в игру</RectButton>
+        <div style={{ display: 'flex', gap: 16, justifyContent: 'center' }}>
+          <RectButton onClick={() => setShowCutscene(true)} style={{ padding: '12px 24px', fontSize: 16, background: 'var(--accent-blue)', color: 'white' }}>
+            🎬 Посмотреть кат-сцену
+          </RectButton>
+          <RectButton onClick={onClose} style={{ padding: '12px 24px', fontSize: 16 }}>
+            Вернуться в игру
+          </RectButton>
+        </div>
       </div>
     </Overlay>
   );

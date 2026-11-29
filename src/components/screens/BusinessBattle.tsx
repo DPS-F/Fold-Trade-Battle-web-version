@@ -64,9 +64,7 @@ export function BusinessBattle() {
   const handleMyVisasClose = () => closeOverlay();
 
   if (winnerId) {
-    const winner = players.find(p => p.id === winnerId);
-    const closedVisas = winner?.closedVisas || [];
-    return <BusinessResultsOverlay winnerId={winnerId} closedVisas={closedVisas} />;
+    return <BusinessResultsOverlay winnerId={winnerId} />;
   }
 
   const getPlayerPosStyle = (index: number) => {

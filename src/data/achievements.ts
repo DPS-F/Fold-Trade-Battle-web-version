@@ -32,10 +32,13 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
   fleet_3_battleships: { id: 'fleet_3_battleships', title: 'Тяжелая артиллерия', description: 'Соберите флот из 3 Линкоров.', rewardCoins: 800, rewardDiamonds: 2 },
   
   // Достижения за комбинации
-  combo_food_drink: { id: 'combo_food_drink', title: 'Ресторатор', description: 'Закройте визитки «Жи-есть» и «Бадяга» в одной схватке.', rewardCoins: 300 },
-  combo_hardware: { id: 'combo_hardware', title: 'Технарь', description: 'Закройте визитки «Шестерка» и «Р-туть» в одной схватке.', rewardCoins: 500 },
-  win_no_penalty: { id: 'win_no_penalty', title: 'Чистюля', description: 'Выиграйте бизнес-схватку, ни разу не попав на штраф.', rewardCoins: 300 },
-  
+  combo_food_drink: { id: 'combo_food_drink', title: 'Ресторатор', description: 'Выиграйте схватку, играя визитками «Жи-есть» и «Бадяга».', rewardCoins: 300 },
+  combo_hardware: { id: 'combo_hardware', title: 'Технарь', description: 'Выиграйте схватку, играя визитками «Шестерка» и «Р-туть».', rewardCoins: 500 },
+  combo_labor_fish: { id: 'combo_labor_fish', title: 'Рыбный промысел', description: 'Выиграйте схватку, играя визитками «Тяп-ляп» и «Живчик».', rewardCoins: 400 },
+  combo_time_glass: { id: 'combo_time_glass', title: 'Часовщик', description: 'Выиграйте схватку, играя визитками «Осколок» и «23:59».', rewardCoins: 800 },
+  combo_fuel_money: { id: 'combo_fuel_money', title: 'Нефтяной магнат', description: 'Выиграйте схватку, играя визитками «С-метан-а» и «Алё, бизнес?».', rewardCoins: 600 },
+
+
   // --- Коллекции ---
   collector_2: { id: 'collector_2', title: 'Коллекционер II', description: 'Соберите 5 визиток.', rewardCoins: 800, rewardDiamonds: 3 },
   collector_3: { id: 'collector_3', title: 'Коллекционер III', description: 'Соберите 8 визиток.', rewardCoins: 1500, rewardDiamonds: 5 },
@@ -53,7 +56,7 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
 
   // --- Разное ---
   daily_streak: { id: 'daily_streak', title: 'Постоянный клиент', description: 'Заберите ежедневный бонус 5 дней подряд.', rewardCoins: 500 },
-  wheel_master: { id: 'wheel_master', title: 'Фортуна', description: 'Выиграйте на колесе фортуны 10 раз.', rewardCoins: 400 },
+  wheel_master: { id: 'wheel_master', title: 'Фортуна', description: 'Прокрутите колесо фортуны 10 раз.', rewardCoins: 400 },
   master_craftsman: { id: 'master_craftsman', title: 'Мастер-оригамист', description: 'Сложите 20 кораблей.', rewardCoins: 1000, rewardDiamonds: 2 },
 
   pinball_10: { id: 'pinball_10', title: 'Лунный маг', description: 'Забейте 10 шариков в лунку.', rewardCoins: 200 },

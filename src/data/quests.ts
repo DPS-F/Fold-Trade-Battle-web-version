@@ -1,4 +1,4 @@
-export type QuestType = 'business_win' | 'battle_win' | 'earn_coins' | 'fold_ships' | 'close_visas' | 'spin_wheel' | 'pinball_pocket';
+export type QuestType = 'business_win' | 'battle_win' | 'earn_coins' | 'fold_ships' | 'close_visas' | 'spin_wheel' | 'pinball_pocket' | 'win_with_rarity';
 
 export interface QuestDef {
   id: string;
@@ -6,6 +6,7 @@ export interface QuestDef {
   target: number;
   title: string;
   rewardCoins: number;
+  rarityCondition?: string;
 }
 
 export const ALL_QUESTS: QuestDef[] = [
@@ -29,4 +30,8 @@ export const ALL_QUESTS: QuestDef[] = [
   { id: 'q18', type: 'pinball_pocket', target: 3, title: 'Забейте 3 шарика в лунку', rewardCoins: 50 },
   { id: 'q19', type: 'earn_coins', target: 800, title: 'Заработайте 800 монет', rewardCoins: 250 },
   { id: 'q20', type: 'spin_wheel', target: 2, title: 'Покрутите колесо 2 раза', rewardCoins: 50 },
+  { id: 'q24', type: 'win_with_rarity', target: 1, title: 'Выиграйте схватку простой визиткой', rewardCoins: 100, rarityCondition: 'simple' },
+  { id: 'q25', type: 'win_with_rarity', target: 1, title: 'Выиграйте схватку редкой визиткой', rewardCoins: 200, rarityCondition: 'rare' },
+  { id: 'q26', type: 'win_with_rarity', target: 1, title: 'Выиграйте схватку эпической визиткой', rewardCoins: 400, rarityCondition: 'epic' },
+  { id: 'q27', type: 'win_with_rarity', target: 1, title: 'Выиграйте схватку легендарной визиткой', rewardCoins: 600, rarityCondition: 'legendary' },
 ];

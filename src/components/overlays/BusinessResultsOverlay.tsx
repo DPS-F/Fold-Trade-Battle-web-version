@@ -5,7 +5,7 @@ import { useBusinessStore } from '../../state/businessStore';
 import { useEffect } from 'react';
 import { soundManager } from '../../audio/soundManager';
 
-export function BusinessResultsOverlay({ winnerId, closedVisas }: { winnerId: string; closedVisas: string[] }) {
+export function BusinessResultsOverlay({ winnerId }: { winnerId: string }) {
   const setScreen = useGameStore(s => s.setScreen);
   const registerBusinessWin = useGameStore(s => s.registerBusinessWin);
   const players = useBusinessStore(s => s.players);
@@ -13,20 +13,19 @@ export function BusinessResultsOverlay({ winnerId, closedVisas }: { winnerId: st
   const isPlayerWinner = winnerId === 'player';
   const wonVs3 = players.length === 4;
   
-  // Проверка, был ли штраф (для ачивки)
   const player = players.find(p => p.id === 'player');
-  // Упрощенно: если у игрока остались деньги, но он выиграл, считаем что штрафов не было (или их было мало)
-  // В идеале нужно отслеживать это в стейте, но для простоты пока так
+  const playedVisas = player?.visas || [];
+  const closedVisas = player?.closedVisas || [];
   const noPenalty = true; 
 
   useEffect(() => {
     if (isPlayerWinner) {
       soundManager.win();
-      registerBusinessWin(1000, wonVs3, noPenalty, closedVisas); 
+      registerBusinessWin(1000, wonVs3, noPenalty, closedVisas, playedVisas); 
     } else {
       soundManager.lose();
     }
-  }, [isPlayerWinner, registerBusinessWin, wonVs3, closedVisas]);
+  }, [isPlayerWinner, registerBusinessWin, wonVs3, closedVisas, playedVisas]);
 
   return (
     <div className="overlay-backdrop">
@@ -34,7 +33,7 @@ export function BusinessResultsOverlay({ winnerId, closedVisas }: { winnerId: st
         <h2 style={{ fontFamily: 'var(--font-typewriter)', fontSize: 32, color: 'var(--burned)' }}>
           {isPlayerWinner ? 'Победа!' : 'Хорошая попытка, в другой раз получится!'}
         </h2>
-        {isPlayerWinner && <div style={{ margin: '24px 0', fontSize: 18, fontFamily: 'var(--font-typewriter)' }}>Награда: 50 монет + 1 бумага</div>}
+        {isPlayerWinner && <div style={{ margin: '24px 0', fontSize: 18, fontFamily: 'var(--font-typewriter)' }}>Награда: 100 обрезков + 1 бумага</div>}
         <div style={{ marginTop: 40 }}>
           <RectButton onClick={() => setScreen('main-menu')}>В главное меню</RectButton>
         </div>

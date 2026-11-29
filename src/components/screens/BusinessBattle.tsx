@@ -38,6 +38,12 @@ export function BusinessBattle() {
   }, [isPlayerTurn, phase, cell, currentPlayer, openOverlay]);
 
   useEffect(() => {
+    if (isPlayerTurn && phase !== 'idle' && isOpen('market')) {
+      closeOverlay();
+    }
+  }, [isPlayerTurn, phase, overlayStack, closeOverlay]);
+
+  useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (!isPlayerTurn && phase === 'idle' && overlayStack.length === 0) {
         if (e.key.toLowerCase() === 'm') openOverlay('market');
@@ -61,7 +67,12 @@ export function BusinessBattle() {
   const handleMyVisasClose = () => closeOverlay();
 
   if (winnerId) {
-    return <BusinessResultsOverlay winnerId={winnerId} />;
+    const winner = players.find(p => p.id === winnerId);
+    const isPlayer = winnerId === 'player';
+    // Проверяем, закрыл ли игрок нужные визитки (для ачивки)
+    const closedVisas = winner?.closedVisas || [];
+    
+    return <BusinessResultsOverlay winnerId={winnerId} closedVisas={closedVisas} />;
   }
 
   const getPlayerPosStyle = (index: number) => {
@@ -113,7 +124,7 @@ export function BusinessBattle() {
 
         <div style={{ background: 'var(--paper)', padding: 12, borderRadius: 8, boxShadow: 'var(--shadow-soft)', border: '2px solid var(--paper-edge)' }}>
            <button className="rect-btn" style={{ width: '100%', marginBottom: 8 }} onClick={() => openOverlay('my-visas')}>Мои визитки (I)</button>
-           <button className="rect-btn" style={{ width: '100%' }} onClick={() => openOverlay('market')} disabled={isPlayerTurn && phase === 'action'}>Рынок (M)</button>
+           <button className="rect-btn" style={{ width: '100%' }} onClick={() => openOverlay('market')} disabled={isPlayerTurn}>Рынок (M)</button>
         </div>
       </div>
 

@@ -13,13 +13,17 @@ export interface PlayerSettings { musicVolume: number; sfxVolume: number; animat
 
 export interface PlayerState {
   name: string; gender: 'male' | 'female'; level: number; cyclesDone: number;
-  businessWins: number; battleWins: number; coins: number; diamonds: number;
-  paper: number; paint: number; visasOwned: string[]; visaPieces: Record<string, number>;
+  businessWins: number; battleWins: number; 
+  currentLevelBusinessWins: number;
+  currentLevelBattleWins: number;
+  coins: number; diamonds: number; paper: number; paint: number; 
+  visasOwned: string[]; visaPieces: Record<string, number>;
   unlockedTemplates: string[]; achievements: string[]; fleet: FleetShip[];
   settings: PlayerSettings; 
   
   lastLoginDate: string; lastWheelSpinDate: string;
   loginStreak: number;
+  totalQuestsCompleted: number;
   
   dailyQuests: string[];
   questProgress: Record<string, number>;
@@ -27,6 +31,7 @@ export interface PlayerState {
   lastQuestDate: string;
 
   tutorialCompleted: boolean;
+  tutorialStep: number;
   endings: string[]; 
   activeEnding: string | null; 
 
@@ -34,9 +39,6 @@ export interface PlayerState {
   bpLevel: number;
   bpClaimedLevels: number[];
   tokenSkin: 'default' | 'silver' | 'gold';
-
-  totalQuestsCompleted: number;
-  tutorialStep: number; 
 }
 
 export interface GameState {
@@ -46,9 +48,9 @@ export interface GameState {
   addCoins: (n: number) => void; addDiamonds: (n: number) => void; addPaper: (n: number) => void;
   addVisaPiece: (visaId: string, amount: number) => void;
   convertCoinsToDiamonds: () => boolean; convertDiamondsToCoins: () => boolean;
-  checkRetroactiveAchievements: () => void;
   updateSettings: (s: Partial<PlayerSettings>) => void; markLoaded: () => void;
-  registerBusinessWin: (profit: number, wonVs3: boolean) => void; registerBattleWin: (isBoss: boolean, flawless: boolean) => void;
+  registerBusinessWin: (profit: number, wonVs3: boolean, noPenalty: boolean, closedVisas: string[]) => void; 
+  registerBattleWin: (isBoss: boolean, flawless: boolean) => void;
   updateFleet: (fleet: FleetShip[]) => void; claimDailyBonus: (coins: number, paper: number) => void;
   spinWheel: (rewardType: string, amount: number) => void; unlockAchievement: (id: string) => void;
   progressQuest: (type: QuestType, amount: number) => void;
@@ -58,19 +60,19 @@ export interface GameState {
   registerPinballPocket: () => void;
   claimBPReward: (level: number) => void;
   setTutorialStep: (step: number) => void;
+  checkRetroactiveAchievements: () => void;
 }
 
 const DEFAULT_PLAYER: PlayerState = {
   name: 'Игрок', gender: 'male', level: 1, cyclesDone: 0, businessWins: 0, battleWins: 0,
+  currentLevelBusinessWins: 0, currentLevelBattleWins: 0,
   coins: 250, diamonds: 3, paper: 10, paint: 0,
   visasOwned: ['zhiest'], visaPieces: {}, unlockedTemplates: ['scout'],
   achievements: [], fleet: [], settings: { musicVolume: 0.35, sfxVolume: 0.6, animations: true, uiScale: 1 },
-  lastLoginDate: '', lastWheelSpinDate: '', loginStreak: 0,
+  lastLoginDate: '', lastWheelSpinDate: '', loginStreak: 0, totalQuestsCompleted: 0,
   dailyQuests: [], questProgress: {}, questsClaimed: [], lastQuestDate: '',
-  tutorialCompleted: false, endings: [], activeEnding: null,
+  tutorialCompleted: false, tutorialStep: 0, endings: [], activeEnding: null,
   pinballPockets: 0, bpLevel: 0, bpClaimedLevels: [], tokenSkin: 'default',
-  totalQuestsCompleted: 0,
-  tutorialStep: 0,
 };
 
 const STORAGE_KEY = 'ftb-save-v1';
@@ -92,9 +94,15 @@ function loadFromStorage(): Partial<PlayerState> | null {
       if (p.level >= 4 && !updatedTemplates.includes('frigate')) updatedTemplates.push('frigate');
       if (p.level >= 7 && !updatedTemplates.includes('battleship')) updatedTemplates.push('battleship');
       p.unlockedTemplates = updatedTemplates;
-      if (p.tutorialCompleted && (!p.   tutorialStep || p.tutorialStep === 0)) {
+
+      if (p.tutorialCompleted && (!p.tutorialStep || p.tutorialStep === 0)) {
         p.tutorialStep = 8;
       }
+
+      // Миграция старых сейвов
+      if (p.currentLevelBusinessWins === undefined) p.currentLevelBusinessWins = p.businessWins % p.level;
+      if (p.currentLevelBattleWins === undefined) p.currentLevelBattleWins = p.battleWins % p.level;
+
       return p;
     }
   } catch (e) {}
@@ -125,6 +133,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     const player = { ...get().player, coins: Math.max(0, get().player.coins + n) }; 
     set({ player }); saveToStorage(player); 
     get().unlockAchievement('rich_man'); 
+    if (player.coins >= 2000) get().unlockAchievement('rich_2000');
     if (n > 0) get().progressQuest('earn_coins', n);
   },
   addDiamonds: (n) => { const player = { ...get().player, diamonds: Math.max(0, get().player.diamonds + n) }; set({ player }); saveToStorage(player); },
@@ -157,10 +166,44 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({ player }); saveToStorage(player); return true;
   },
   updateSettings: (s) => { const player = { ...get().player, settings: { ...get().player.settings, ...s } }; set({ player }); saveToStorage(player); },
+  
   markLoaded: () => {
     set({ loaded: true });
     get().checkRetroactiveAchievements();
   },
+
+  checkRetroactiveAchievements: () => {
+    const p = get().player;
+    if (p.visasOwned.length >= 3) get().unlockAchievement('collector_1');
+    if (p.visasOwned.length >= 5) get().unlockAchievement('collector_2');
+    if (p.visasOwned.length >= 8) get().unlockAchievement('collector_3');
+    
+    const ownedRarities = p.visasOwned.map(id => ALL_VISAS.find(v => v.id === id)?.rarity);
+    if (ownedRarities.includes('rare')) get().unlockAchievement('rare_visa');
+    if (ownedRarities.includes('epic')) get().unlockAchievement('epic_visa');
+    if (ownedRarities.includes('legendary')) get().unlockAchievement('legendary_visa');
+    if (ownedRarities.includes('collection')) get().unlockAchievement('collection_visa');
+
+    if (p.unlockedTemplates.includes('frigate')) get().unlockAchievement('unlock_frigate');
+    if (p.unlockedTemplates.includes('battleship')) get().unlockAchievement('unlock_battleship');
+
+    if (p.level >= 5) get().unlockAchievement('level_5');
+    if (p.level >= 10) get().unlockAchievement('level_10');
+    if (p.level > 3) get().unlockAchievement('boss_3');
+    if (p.level > 6) get().unlockAchievement('boss_6');
+    if (p.level > 9) get().unlockAchievement('boss_9');
+    if (p.level > 12) get().unlockAchievement('boss_12');
+
+    if (p.battleWins >= 10) get().unlockAchievement('battle_10');
+    if (p.battleWins >= 25) get().unlockAchievement('battle_25');
+    if (p.businessWins >= 10) get().unlockAchievement('business_10');
+    if (p.businessWins >= 25) get().unlockAchievement('business_25');
+    
+    if (p.pinballPockets >= 10) get().unlockAchievement('pinball_10');
+    if (p.pinballPockets >= 50) get().unlockAchievement('pinball_50');
+    if (p.pinballPockets >= 100) get().unlockAchievement('pinball_100');
+  },
+
   updateFleet: (fleet) => { 
     const player = { ...get().player, fleet }; 
     set({ player }); saveToStorage(player); 
@@ -168,26 +211,33 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (fleet.filter(s => s.templateId === 'battleship').length >= 3) get().unlockAchievement('fleet_3_battleships');
   },
 
-  registerBusinessWin: (profit, wonVs3) => {
+  registerBusinessWin: (profit, wonVs3, noPenalty, closedVisas) => {
     const p = get().player;
     const newBusinessWins = p.businessWins + 1;
-    const newCycles = p.cyclesDone + 1;
     let newLevel = p.level;
     let newTemplates = [...p.unlockedTemplates];
+    let newClBusWins = p.currentLevelBusinessWins + 1;
+    
+    const requiredCycles = newLevel <= 3 ? 1 : newLevel <= 6 ? 2 : newLevel <= 9 ? 3 : 5;
 
-    if (newBusinessWins >= p.level && p.battleWins >= p.level && p.level < 12) {
-        newLevel = p.level + 1;
+    // Если набрали нужное количество бизнес-побед И боев
+    if (newClBusWins >= requiredCycles && p.currentLevelBattleWins >= requiredCycles && p.level < 12) {
+        newLevel += 1;
+        newClBusWins = 0; // Сброс счетчика уровня
         if (newLevel >= 4 && !newTemplates.includes('frigate')) newTemplates.push('frigate');
         if (newLevel >= 7 && !newTemplates.includes('battleship')) newTemplates.push('battleship');
         if (newLevel === 12) get().triggerEnding('level_12');
     }
     
+    // Начисляем через addCoins, чтобы триггерить квесты
+    const profitCoins = Math.floor(profit * 0.1);
+    get().addCoins(profitCoins);
+    get().addPaper(Math.floor(Math.random() * 4) + 1);
+
     const player = { 
         ...p, 
         businessWins: newBusinessWins, 
-        cyclesDone: newCycles, 
-        coins: p.coins + Math.floor(profit * 0.1), 
-        paper: p.paper + Math.floor(Math.random() * 4) + 1, 
+        currentLevelBusinessWins: newClBusWins,
         level: newLevel,
         unlockedTemplates: newTemplates
     };
@@ -197,11 +247,13 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (newBusinessWins >= 10) get().unlockAchievement('business_10');
     if (newBusinessWins >= 25) get().unlockAchievement('business_25');
     if (wonVs3) get().unlockAchievement('business_vs_3');
-    if (newLevel >= 5) get().unlockAchievement('level_5');
-    if (newLevel >= 10) get().unlockAchievement('level_10');
+    if (noPenalty) get().unlockAchievement('win_no_penalty');
     
+    // Проверка комбинаций визиток
+    if (closedVisas.includes('zhiest') && closedVisas.includes('badyaga')) get().unlockAchievement('combo_food_drink');
+    if (closedVisas.includes('shesterka') && closedVisas.includes('rtut')) get().unlockAchievement('combo_hardware');
+
     get().progressQuest('business_win', 1);
-    get().progressQuest('earn_coins', Math.floor(profit * 0.1)); 
   },
 
   registerBattleWin: (isBoss, flawless) => {
@@ -224,7 +276,29 @@ export const useGameStore = create<GameState>((set, get) => ({
         }
     }
 
-    const player = { ...get().player, battleWins: get().player.battleWins + 1, coins: get().player.coins + 50 };
+    get().addCoins(50);
+
+    let newClBatWins = p.currentLevelBattleWins + 1;
+    let newLevel = p.level;
+    let newTemplates = [...p.unlockedTemplates];
+    const requiredCycles = newLevel <= 3 ? 1 : newLevel <= 6 ? 2 : newLevel <= 9 ? 3 : 5;
+
+    // Если набрали нужное количество боев И бизнес-побед
+    if (newClBatWins >= requiredCycles && p.currentLevelBusinessWins >= requiredCycles && p.level < 12) {
+        newLevel += 1;
+        newClBatWins = 0; // Сброс счетчика уровня
+        if (newLevel >= 4 && !newTemplates.includes('frigate')) newTemplates.push('frigate');
+        if (newLevel >= 7 && !newTemplates.includes('battleship')) newTemplates.push('battleship');
+        if (newLevel === 12) get().triggerEnding('level_12');
+    }
+
+    const player = { 
+        ...get().player, 
+        battleWins: get().player.battleWins + 1, 
+        currentLevelBattleWins: newClBatWins,
+        level: newLevel,
+        unlockedTemplates: newTemplates
+    };
     set({ player }); saveToStorage(player);
 
     get().unlockAchievement('first_battle_win');
@@ -233,14 +307,14 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (flawless) get().unlockAchievement('flawless_victory');
     
     if (isBoss) {
-      if (player.level === 3) get().unlockAchievement('boss_3');
-      if (player.level === 6) get().unlockAchievement('boss_6');
-      if (player.level === 9) get().unlockAchievement('boss_9');
-      if (player.level === 12) get().unlockAchievement('boss_12');
+      const bossLevel = p.level;
+      if (bossLevel === 3) get().unlockAchievement('boss_3');
+      if (bossLevel === 6) get().unlockAchievement('boss_6');
+      if (bossLevel === 9) get().unlockAchievement('boss_9');
+      if (bossLevel === 12) get().unlockAchievement('boss_12');
     }
 
     get().progressQuest('battle_win', 1);
-    get().progressQuest('earn_coins', 50);
   },
 
   claimDailyBonus: (coins, paper) => {
@@ -255,8 +329,11 @@ export const useGameStore = create<GameState>((set, get) => ({
        newQuests = generateDailyQuests(); newQuestProgress = {}; newQuestsClaimed = [];
     }
 
+    get().addCoins(coins);
+    get().addPaper(paper);
+
     const player = { 
-      ...p, coins: p.coins + coins, paper: p.paper + paper, 
+      ...get().player, 
       lastLoginDate: today, loginStreak: newStreak,
       dailyQuests: newQuests, questProgress: newQuestProgress, questsClaimed: newQuestsClaimed, lastQuestDate: today
     };
@@ -269,9 +346,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (p.lastWheelSpinDate !== today) player.lastWheelSpinDate = today;
     else { if (player.diamonds < 1) return; player.diamonds -= 1; }
 
-    if (rewardType === 'coins') player.coins += amount;
-    if (rewardType === 'diamonds') player.diamonds += amount;
-    if (rewardType === 'paper') player.paper += amount;
+    if (rewardType === 'coins') get().addCoins(amount);
+    if (rewardType === 'diamonds') get().addDiamonds(amount);
+    if (rewardType === 'paper') get().addPaper(amount);
     if (rewardType === 'visaPiece') {
        const pool = ALL_VISAS.filter(v => v.rarity === 'simple' || v.rarity === 'rare');
        const target = pool[Math.floor(Math.random() * pool.length)];
@@ -285,9 +362,12 @@ export const useGameStore = create<GameState>((set, get) => ({
     const p = get().player; if (p.achievements.includes(id)) return;
     const ach = ACHIEVEMENTS[id]; if (!ach) return;
     const newAchievements = [...p.achievements, id];
+    
+    // Добавляем монеты за ачивку напрямую, чтобы не триггерить earn_coins (чтобы не абузили)
     const player = { ...p, achievements: newAchievements, coins: p.coins + ach.rewardCoins, diamonds: p.diamonds + (ach.rewardDiamonds || 0) };
     set({ player }); saveToStorage(player);
     alert(`🏆 Достижение разблокировано: ${ach.title}!\nНаграда: ${ach.rewardCoins} монет.`);
+    
     if (newAchievements.length === ALL_ACHIEVEMENTS.length) get().triggerEnding('all_achievements');
   },
 
@@ -312,9 +392,10 @@ export const useGameStore = create<GameState>((set, get) => ({
      if (prog < q.target) return;
 
      const newClaimed = [...p.questsClaimed, questId];
-     let newCoins = p.coins + q.rewardCoins;
      let newBpLevel = p.bpLevel;
      let alertMsg = `Выполнено: ${q.title}. Награда: ${q.rewardCoins} 🪙.`;
+
+     get().addCoins(q.rewardCoins);
 
      if (newClaimed.length === 5) {
          const pool = ALL_VISAS.filter(v => v.rarity === 'rare' || v.rarity === 'epic');
@@ -326,13 +407,18 @@ export const useGameStore = create<GameState>((set, get) => ({
          alertMsg += `\n\n⚔️ Баттл-пасс повышен до уровня ${newBpLevel}!`;
      }
 
-     const player = { ...p, coins: newCoins, questsClaimed: newClaimed, bpLevel: newBpLevel, totalQuestsCompleted: p.totalQuestsCompleted + 1 };
+     const player = { ...get().player, questsClaimed: newClaimed, bpLevel: newBpLevel, totalQuestsCompleted: p.totalQuestsCompleted + 1 };
      set({ player }); saveToStorage(player);
      alert(alertMsg);
   },
 
   finishTutorial: () => {
     const player = { ...get().player, tutorialCompleted: true };
+    set({ player }); saveToStorage(player);
+  },
+
+  setTutorialStep: (step) => {
+    const player = { ...get().player, tutorialStep: step };
     set({ player }); saveToStorage(player);
   },
 
@@ -370,14 +456,11 @@ export const useGameStore = create<GameState>((set, get) => ({
      const reward = BATTLE_PASS_REWARDS.find(r => r.level === level);
      if (!reward) return;
      
-     let newCoins = p.coins;
-     let newDiamonds = p.diamonds;
-     let newPaper = p.paper;
      let newSkin = p.tokenSkin;
      
-     if (reward.rewardType === 'coins') newCoins += reward.amount;
-     if (reward.rewardType === 'diamonds') newDiamonds += reward.amount;
-     if (reward.rewardType === 'paper') newPaper += reward.amount;
+     if (reward.rewardType === 'coins') get().addCoins(reward.amount);
+     if (reward.rewardType === 'diamonds') get().addDiamonds(reward.amount);
+     if (reward.rewardType === 'paper') get().addPaper(reward.amount);
      if (reward.rewardType === 'visaPiece') {
          const pool = ALL_VISAS.filter(v => v.rarity === 'simple' || v.rarity === 'rare');
          const target = pool[Math.floor(Math.random() * pool.length)];
@@ -387,52 +470,9 @@ export const useGameStore = create<GameState>((set, get) => ({
      if (reward.rewardType === 'skin_gold') newSkin = 'gold';
 
      const player = { 
-         ...p, coins: newCoins, diamonds: newDiamonds, paper: newPaper,
-         tokenSkin: newSkin, bpClaimedLevels: [...p.bpClaimedLevels, level] 
+         ...get().player, tokenSkin: newSkin, bpClaimedLevels: [...p.bpClaimedLevels, level] 
      };
      set({ player }); saveToStorage(player);
      alert(`Награда получена: ${reward.label}`);
-  },
-  setTutorialStep: (step) => {
-    const player = { ...get().player, tutorialStep: step };
-    set({ player }); saveToStorage(player);
-  },
-
-  checkRetroactiveAchievements: () => {
-    const p = get().player;
-    
-    // Визитки
-    if (p.visasOwned.length >= 3) get().unlockAchievement('collector_1');
-    if (p.visasOwned.length >= 5) get().unlockAchievement('collector_2');
-    if (p.visasOwned.length >= 8) get().unlockAchievement('collector_3');
-    if (p.visasOwned.length === 10) get().unlockAchievement('all_visas');
-    
-    const ownedRarities = p.visasOwned.map(id => ALL_VISAS.find(v => v.id === id)?.rarity);
-    if (ownedRarities.includes('rare')) get().unlockAchievement('rare_visa');
-    if (ownedRarities.includes('epic')) get().unlockAchievement('epic_visa');
-    if (ownedRarities.includes('legendary')) get().unlockAchievement('legendary_visa');
-    if (ownedRarities.includes('collection')) get().unlockAchievement('collection_visa');
-
-    // Шаблоны
-    if (p.unlockedTemplates.includes('frigate')) get().unlockAchievement('unlock_frigate');
-    if (p.unlockedTemplates.includes('battleship')) get().unlockAchievement('unlock_battleship');
-
-    // Уровни
-    if (p.level >= 5) get().unlockAchievement('level_5');
-    if (p.level >= 10) get().unlockAchievement('level_10');
-
-    // Бои
-    if (p.battleWins >= 10) get().unlockAchievement('battle_10');
-    if (p.battleWins >= 25) get().unlockAchievement('battle_25');
-
-    // Экономика
-    if (p.businessWins >= 10) get().unlockAchievement('business_10');
-    if (p.businessWins >= 25) get().unlockAchievement('business_25');
-    if (p.coins >= 1000) get().unlockAchievement('rich_man');
-    
-    // Пинбол
-    if (p.pinballPockets >= 10) get().unlockAchievement('pinball_10');
-    if (p.pinballPockets >= 50) get().unlockAchievement('pinball_50');
-    if (p.pinballPockets >= 100) get().unlockAchievement('pinball_100');
-  },
+  }
 }));

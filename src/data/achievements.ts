@@ -29,6 +29,12 @@ export const ACHIEVEMENTS: Record<string, Achievement> = {
   boss_12: { id: 'boss_12', title: 'Легенда', description: 'Победите финального босса на 12 уровне.', rewardCoins: 5000, rewardDiamonds: 20 },
   flawless_victory: { id: 'flawless_victory', title: 'Безупречно', description: 'Выиграйте бой, не потеряв ни одного корабля.', rewardCoins: 300 },
   fleet_3_battleships: { id: 'fleet_3_battleships', title: 'Тяжелая артиллерия', description: 'Соберите флот из 3 Линкоров.', rewardCoins: 800, rewardDiamonds: 2 },
+  
+  // Достижения за комбинации
+  combo_food_drink: { id: 'combo_food_drink', title: 'Ресторатор', description: 'Закройте визитки «Жи-есть» и «Бадяга» в одной схватке.', rewardCoins: 300 },
+  combo_hardware: { id: 'combo_hardware', title: 'Технарь', description: 'Закройте визитки «Шестерка» и «Р-туть» в одной схватке.', rewardCoins: 500 },
+  win_no_penalty: { id: 'win_no_penalty', title: 'Чистюля', description: 'Выиграйте бизнес-схватку, ни разу не попав на штраф.', rewardCoins: 300 },
+  rich_2000: { id: 'rich_2000', title: 'Олигарх', description: 'Накопите 2000 монет.', rewardCoins: 500, rewardDiamonds: 2 },
 
   // --- Коллекции ---
   collector_2: { id: 'collector_2', title: 'Коллекционер II', description: 'Соберите 5 визиток.', rewardCoins: 800, rewardDiamonds: 3 },

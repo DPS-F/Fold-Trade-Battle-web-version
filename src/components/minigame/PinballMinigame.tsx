@@ -31,13 +31,21 @@ export function PinballMinigame() {
      setBallColor(colors[Math.floor(Math.random() * colors.length)]);
   };
   
-  const resetHole = () => {
-      // Спавн лунки в случайном месте вне центрального поля
+    const resetHole = () => {
       let hx, hy;
+      const boardSize = 650; // Примерный размер поля
+      const safeMargin = 100; // Отступ от поля
+      
+      // Пытаемся спавнить, пока не выйдем за пределы центральной зоны
       do {
           hx = Math.random() * (window.innerWidth - 100) + 50;
           hy = Math.random() * (window.innerHeight - 100) + 50;
-      } while (hx > window.innerWidth/2 - 300 && hx < window.innerWidth/2 + 300 && hy > window.innerHeight/2 - 300 && hy < window.innerHeight/2 + 300);
+      } while (
+          hx > window.innerWidth/2 - boardSize/2 - safeMargin && 
+          hx < window.innerWidth/2 + boardSize/2 + safeMargin && 
+          hy > window.innerHeight/2 - boardSize/2 - safeMargin && 
+          hy < window.innerHeight/2 + boardSize/2 + safeMargin
+      );
 
       holePos.current = { x: hx, y: hy };
       if (holeRef.current) {

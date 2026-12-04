@@ -24,6 +24,10 @@ export interface PlayerState {
   lastLoginDate: string; lastWheelSpinDate: string;
   loginStreak: number;
   totalQuestsCompleted: number;
+  totalDailyClaims: number;
+  shipsFolded: number;
+  wheelSpins: number;
+  pinballPockets: number;
   
   dailyQuests: string[];
   questProgress: Record<string, number>;
@@ -35,12 +39,21 @@ export interface PlayerState {
   endings: string[]; 
   activeEnding: string | null; 
 
-  pinballPockets: number;
-  wheelSpins: number;
   bpLevel: number;
   bpClaimedLevels: number[];
   tokenSkin: 'default' | 'silver' | 'gold';
   dataCollectionEnabled: boolean;
+}
+
+export interface BusinessWinRewards {
+  baseCoins: number;
+  basePaper: number;
+  bonusCoins: number;
+  bonusPaper: number;
+  wonVs3: boolean;
+  noPenalty: boolean;
+  closedVisas: string[];
+  playedVisas: string[];
 }
 
 export interface GameState {
@@ -51,7 +64,7 @@ export interface GameState {
   addVisaPiece: (visaId: string, amount: number) => void;
   convertCoinsToDiamonds: () => boolean; convertDiamondsToCoins: () => boolean;
   updateSettings: (s: Partial<PlayerSettings>) => void; markLoaded: () => void;
-  registerBusinessWin: (profit: number, wonVs3: boolean, noPenalty: boolean, closedVisas: string[], playedVisas: string[]) => void; 
+  registerBusinessWin: (rewards: BusinessWinRewards) => void; 
   registerBattleWin: (isBoss: boolean, flawless: boolean) => void;
   updateFleet: (fleet: FleetShip[]) => void; claimDailyBonus: (coins: number, paper: number) => void;
   spinWheel: (rewardType: string, amount: number) => void; unlockAchievement: (id: string) => void;
@@ -73,9 +86,10 @@ const DEFAULT_PLAYER: PlayerState = {
   visasOwned: ['zhiest'], visaPieces: {}, unlockedTemplates: ['scout'],
   achievements: [], fleet: [], settings: { musicVolume: 0.35, sfxVolume: 0.6, animations: true, uiScale: 1 },
   lastLoginDate: '', lastWheelSpinDate: '', loginStreak: 0, totalQuestsCompleted: 0,
+  totalDailyClaims: 0, shipsFolded: 0, wheelSpins: 0, pinballPockets: 0,
   dailyQuests: [], questProgress: {}, questsClaimed: [], lastQuestDate: '',
   tutorialCompleted: false, tutorialStep: 0, endings: [], activeEnding: null,
-  pinballPockets: 0, wheelSpins: 0, bpLevel: 0, bpClaimedLevels: [], tokenSkin: 'default',
+  bpLevel: 0, bpClaimedLevels: [], tokenSkin: 'default',
   dataCollectionEnabled: false,
 };
 
@@ -91,11 +105,7 @@ function checkLevelUp(p: PlayerState): PlayerState {
     if (newLevel >= 7 && !newTemplates.includes('battleship')) newTemplates.push('battleship');
     
     return {
-      ...p,
-      level: newLevel,
-      currentLevelBusinessWins: 0,
-      currentLevelBattleWins: 0,
-      unlockedTemplates: newTemplates
+      ...p, level: newLevel, currentLevelBusinessWins: 0, currentLevelBattleWins: 0, unlockedTemplates: newTemplates
     };
   }
   return p;
@@ -103,15 +113,12 @@ function checkLevelUp(p: PlayerState): PlayerState {
 
 function generateDailyQuests(playerVisas: string[]): string[] {
   const ownedRarities = playerVisas.map(id => ALL_VISAS.find(v => v.id === id)?.rarity);
-  
-  // Фильтруем квесты: убираем те на редкость, которой у игрока нет
   const validQuests = ALL_QUESTS.filter(q => {
      if (q.type === 'win_with_rarity' && q.rarityCondition) {
          return ownedRarities.includes(q.rarityCondition as any);
      }
      return true;
   });
-
   const shuffled = [...validQuests].sort(() => Math.random() - 0.5);
   return shuffled.slice(0, 5).map(q => q.id);
 }
@@ -129,12 +136,12 @@ function loadFromStorage(): Partial<PlayerState> | null {
       if (p.level >= 7 && !updatedTemplates.includes('battleship')) updatedTemplates.push('battleship');
       p.unlockedTemplates = updatedTemplates;
 
-      if (p.tutorialCompleted && (!p.tutorialStep || p.tutorialStep === 0)) {
-        p.tutorialStep = 8;
-      }
-
+      if (p.tutorialCompleted && (!p.tutorialStep || p.tutorialStep === 0)) p.tutorialStep = 8;
       if (p.currentLevelBusinessWins === undefined) p.currentLevelBusinessWins = 0;
       if (p.currentLevelBattleWins === undefined) p.currentLevelBattleWins = 0;
+      if (p.shipsFolded === undefined) p.shipsFolded = 0;
+      if (p.totalDailyClaims === undefined) p.totalDailyClaims = 0;
+      if (p.wheelSpins === undefined) p.wheelSpins = 0;
 
       return p;
     }
@@ -189,6 +196,16 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
     const player = { ...p, visaPieces: pieces, visasOwned: newVisasOwned };
     set({ player }); saveToStorage(player);
+    
+    // Проверка ачивок
+    if (newVisasOwned.length >= 3) get().unlockAchievement('collector_1');
+    if (newVisasOwned.length >= 5) get().unlockAchievement('collector_2');
+    if (newVisasOwned.length >= 8) get().unlockAchievement('collector_3');
+    const ownedRarities = newVisasOwned.map(id => ALL_VISAS.find(v => v.id === id)?.rarity);
+    if (ownedRarities.includes('rare')) get().unlockAchievement('rare_visa');
+    if (ownedRarities.includes('epic')) get().unlockAchievement('epic_visa');
+    if (ownedRarities.includes('legendary')) get().unlockAchievement('legendary_visa');
+    if (ownedRarities.includes('collection')) get().unlockAchievement('collection_visa');
   },
 
   convertCoinsToDiamonds: () => {
@@ -213,6 +230,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (p.visasOwned.length >= 3) get().unlockAchievement('collector_1');
     if (p.visasOwned.length >= 5) get().unlockAchievement('collector_2');
     if (p.visasOwned.length >= 8) get().unlockAchievement('collector_3');
+    if (p.visasOwned.length >= 10) get().unlockAchievement('all_visas');
     
     const ownedRarities = p.visasOwned.map(id => ALL_VISAS.find(v => v.id === id)?.rarity);
     if (ownedRarities.includes('rare')) get().unlockAchievement('rare_visa');
@@ -235,36 +253,53 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (p.businessWins >= 10) get().unlockAchievement('business_10');
     if (p.businessWins >= 25) get().unlockAchievement('business_25');
     
+    if (p.shipsFolded >= 20) get().unlockAchievement('master_craftsman');
+    if (p.wheelSpins >= 10) get().unlockAchievement('wheel_master');
+    if (p.totalDailyClaims >= 3) get().unlockAchievement('daily_3');
+    if (p.totalDailyClaims >= 7) get().unlockAchievement('daily_7');
+    if (p.totalDailyClaims >= 14) get().unlockAchievement('daily_14');
+    
     if (p.pinballPockets >= 10) get().unlockAchievement('pinball_10');
     if (p.pinballPockets >= 50) get().unlockAchievement('pinball_50');
     if (p.pinballPockets >= 100) get().unlockAchievement('pinball_100');
-
-    if (p.wheelSpins >= 10) get().unlockAchievement('wheel_master');
+    if (p.pinballPockets >= 252) get().unlockAchievement('pinball_252');
   },
 
   updateFleet: (fleet) => { 
-    const player = { ...get().player, fleet }; 
+    const oldLen = get().player.fleet.length;
+    const grew = fleet.length > oldLen;
+    const player = { 
+      ...get().player, 
+      fleet, 
+      shipsFolded: get().player.shipsFolded + (grew ? 1 : 0) 
+    }; 
     set({ player }); saveToStorage(player); 
-    get().progressQuest('fold_ships', 1);
+    
+    if (grew) {
+        get().progressQuest('fold_ships', 1);
+        if (player.shipsFolded >= 20) get().unlockAchievement('master_craftsman');
+    }
     if (fleet.filter(s => s.templateId === 'battleship').length >= 3) get().unlockAchievement('fleet_3_battleships');
   },
 
-  registerBusinessWin: (profit, wonVs3, noPenalty, closedVisas, playedVisas) => {
-    const p = get().player;
+  registerBusinessWin: (rewards) => {
+    const { baseCoins, basePaper, bonusCoins, bonusPaper, wonVs3, noPenalty, closedVisas, playedVisas } = rewards;
     
+    // Сначала применяем награды (это обновит стейт)
+    get().addCoins(baseCoins + bonusCoins);
+    get().addPaper(basePaper + bonusPaper);
+    
+    // Теперь берем свежий стейт и обновляем победы
+    const p = get().player;
     const updatedPlayer = {
       ...p,
       businessWins: p.businessWins + 1,
       currentLevelBusinessWins: p.currentLevelBusinessWins + 1
     };
-    
     const finalPlayer = checkLevelUp(updatedPlayer);
-
-    get().addCoins(Math.floor(profit * 0.1));
-    get().addPaper(Math.floor(Math.random() * 4) + 1);
-
     set({ player: finalPlayer }); saveToStorage(finalPlayer);
 
+    // Ачивки
     get().unlockAchievement('first_business_win');
     if (finalPlayer.businessWins >= 10) get().unlockAchievement('business_10');
     if (finalPlayer.businessWins >= 25) get().unlockAchievement('business_25');
@@ -272,7 +307,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (noPenalty) get().unlockAchievement('win_no_penalty');
     if (closedVisas.length > 0) get().unlockAchievement('close_visa');
     
-    // Комбо-достижения
+    // Комбо
     if (playedVisas.includes('zhiest') && playedVisas.includes('badyaga')) get().unlockAchievement('combo_food_drink');
     if (playedVisas.includes('shesterka') && playedVisas.includes('rtut')) get().unlockAchievement('combo_hardware');
     if (playedVisas.includes('tyaplyap') && playedVisas.includes('zhivchik')) get().unlockAchievement('combo_labor_fish');
@@ -294,41 +329,50 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   registerBattleWin: (isBoss, flawless) => {
-    const p = get().player;
-    
-    if (Math.random() <= 0.75) {
-        const roll = Math.random() * 100;
-        let rarity: Rarity = 'simple';
+    // Шансы зависят от количества собранных визиток
+    const collectedCount = get().player.visasOwned.length;
+    const roll = Math.random() * 100;
+    let rarity: Rarity = 'simple';
+
+    if (collectedCount >= 8) {
+        // Буст для последних двух
+        if (roll >= 85) rarity = 'collection';
+        else if (roll >= 65) rarity = 'legendary';
+        else if (roll >= 45) rarity = 'epic';
+        else if (roll >= 25) rarity = 'rare';
+    } else {
+        // Обычные шансы
         if (roll >= 95) rarity = 'collection';
         else if (roll >= 85) rarity = 'legendary';
         else if (roll >= 65) rarity = 'epic';
         else if (roll >= 35) rarity = 'rare';
+    }
 
+    if (Math.random() <= 0.75) {
+        const p = get().player;
         const visasOfRarity = ALL_VISAS.filter(v => v.rarity === rarity);
         let targetVisa = visasOfRarity.find(v => (p.visaPieces[v.id] || 0) < v.piecesRequired);
         
         if (targetVisa) {
           get().addVisaPiece(targetVisa.id, 1);
-          alert(`Вы получили кусок визитки: ${targetVisa.name}!`);
         }
     }
 
     get().addCoins(50);
 
+    // Берем свежий стейт и обновляем победы
+    const p = get().player;
     const updatedPlayer = {
       ...p,
       battleWins: p.battleWins + 1,
       currentLevelBattleWins: p.currentLevelBattleWins + 1
     };
-
     const finalPlayer = checkLevelUp(updatedPlayer);
-
     set({ player: finalPlayer }); saveToStorage(finalPlayer);
 
     get().unlockAchievement('first_battle_win');
     if (finalPlayer.battleWins >= 10) get().unlockAchievement('battle_10');
     if (finalPlayer.battleWins >= 25) get().unlockAchievement('battle_25');
-    if (flawless) get().unlockAchievement('flawless_victory');
     
     if (isBoss) {
       const bossLevel = p.level;
@@ -346,13 +390,15 @@ export const useGameStore = create<GameState>((set, get) => ({
   claimDailyBonus: (coins, paper) => {
     const today = new Date().toDateString();
     const p = get().player;
+    if (p.lastLoginDate === today) return; // Уже получил сегодня
+    
     const yesterday = new Date(Date.now() - 86400000).toDateString();
     const newStreak = p.lastLoginDate === yesterday ? p.loginStreak + 1 : 1;
-    if (newStreak >= 5) get().unlockAchievement('daily_streak');
-
+    const newTotalClaims = p.totalDailyClaims + 1;
+    
     let newQuests = p.dailyQuests, newQuestProgress = p.questProgress, newQuestsClaimed = p.questsClaimed;
     if (p.lastQuestDate !== today) {
-       newQuests = generateDailyQuests(p.visasOwned); // Передаем визитки для фильтрации
+       newQuests = generateDailyQuests(p.visasOwned);
        newQuestProgress = {}; 
        newQuestsClaimed = [];
     }
@@ -360,28 +406,33 @@ export const useGameStore = create<GameState>((set, get) => ({
     get().addCoins(coins);
     get().addPaper(paper);
 
+    // Свежий стейт для безопасного обновления
+    const p2 = get().player;
     const player = { 
-      ...get().player, 
+      ...p2, 
       lastLoginDate: today, loginStreak: newStreak,
+      totalDailyClaims: newTotalClaims,
       dailyQuests: newQuests, questProgress: newQuestProgress, questsClaimed: newQuestsClaimed, lastQuestDate: today
     };
     set({ player }); saveToStorage(player);
+    
+    if (newTotalClaims >= 3) get().unlockAchievement('daily_3');
+    if (newTotalClaims >= 7) get().unlockAchievement('daily_7');
+    if (newTotalClaims >= 14) get().unlockAchievement('daily_14');
   },
 
   spinWheel: (rewardType, amount) => {
     const today = new Date().toDateString();
     const p = get().player;
     
-    // Логика списания
     if (p.lastWheelSpinDate !== today) {
         const player = { ...p, lastWheelSpinDate: today };
         set({ player }); saveToStorage(player);
     } else {
-        if (p.diamonds < 1) return; // Не хватает алмазов
+        if (p.diamonds < 1) return;
         get().addDiamonds(-1);
     }
 
-    // Выдача приза
     if (rewardType === 'coins') get().addCoins(amount);
     if (rewardType === 'diamonds') get().addDiamonds(amount);
     if (rewardType === 'paper') get().addPaper(amount);
@@ -391,8 +442,8 @@ export const useGameStore = create<GameState>((set, get) => ({
        get().addVisaPiece(target.id, 1);
     }
     
-    // Счетчик круток
-    const player = { ...get().player, wheelSpins: p.wheelSpins + 1 };
+    const p2 = get().player;
+    const player = { ...p2, wheelSpins: p2.wheelSpins + 1 };
     set({ player }); saveToStorage(player);
     
     get().progressQuest('spin_wheel', 1);
@@ -492,6 +543,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (newPockets >= 10) get().unlockAchievement('pinball_10');
     if (newPockets >= 50) get().unlockAchievement('pinball_50');
     if (newPockets >= 100) get().unlockAchievement('pinball_100');
+    if (newPockets >= 252) get().unlockAchievement('pinball_252');
   },
 
   claimBPReward: (level: number) => {
@@ -514,9 +566,7 @@ export const useGameStore = create<GameState>((set, get) => ({
      if (reward.rewardType === 'skin_silver') newSkin = 'silver';
      if (reward.rewardType === 'skin_gold') newSkin = 'gold';
 
-     const player = { 
-         ...get().player, tokenSkin: newSkin, bpClaimedLevels: [...p.bpClaimedLevels, level] 
-     };
+     const player = { ...get().player, tokenSkin: newSkin, bpClaimedLevels: [...p.bpClaimedLevels, level] };
      set({ player }); saveToStorage(player);
      alert(`Награда получена: ${reward.label}`);
   },

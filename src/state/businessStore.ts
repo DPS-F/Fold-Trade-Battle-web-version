@@ -39,6 +39,7 @@ export interface BusinessState {
   buyLot: (lotId: string) => boolean; createLot: (goodId: string, amount: number, totalPrice: number) => boolean;
   produce: (visaId: string, amount: number) => boolean; closeVisa: (visaId: string) => boolean;
   addLog: (msg: string) => void;
+  turnover: number;
 }
 
 const BOT_NAMES = ['Бот-Торговец', 'Бот-Магнат', 'Бот-Спекулянт'];
@@ -85,7 +86,7 @@ const logTelemetry = (state: BusinessState, action: string, details: any) => {
 
 export const useBusinessStore = create<BusinessState>((set, get) => ({
   players: [], lots: [], storage: [], turnIndex: 0, phase: 'idle', lastRoll: 0, winnerId: null, turnCount: 0, roundCount: 0,
-  botMemory: {}, log: [],
+  botMemory: {}, log: [], turnover: 0,
 
   addLog: (msg) => set(state => ({ log: [...state.log, msg] })),
 
@@ -153,7 +154,7 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
         });
     }
 
-    set({ players, lots: [], storage: [], turnIndex: 0, phase: 'idle', lastRoll: 0, winnerId: null, turnCount: 0, roundCount: 0, botMemory: botMemories, log: ['Матч начался!'] });
+    set({ players, lots: [], storage: [], turnIndex: 0, phase: 'idle', lastRoll: 0, winnerId: null,turnover: 0, turnCount: 0, roundCount: 0, botMemory: botMemories, log: ['Матч начался!'] });
     get().executeCell(); 
   },
 
@@ -265,9 +266,10 @@ export const useBusinessStore = create<BusinessState>((set, get) => ({
               get().addLog(`${current.name} купил ${GOODS[lot.goodId].name} x${lot.amount} за ${lot.price} 🪙.`);
               if (lot.sellerId === 'storage') set({ storage: state.storage.filter(l => l.id !== lot.id) });
               else {
-                  const seller = newPlayers.find(p => p.id === lot.sellerId);
-                  if (seller) seller.scraps += lot.price;
-                  set({ lots: state.lots.filter(l => l.id !== lot.id) });
+              const seller = newPlayers.find(p => p.id === lot.sellerId);
+              if (seller) seller.scraps += lot.price;
+              const newTurnover = lot.sellerId === 'player' ? (get().turnover + lot.price) : get().turnover;
+              set({ lots: state.lots.filter(l => l.id !== lot.id), turnover: newTurnover });
               }
            }
         } else if (action.type === 'SELL') {

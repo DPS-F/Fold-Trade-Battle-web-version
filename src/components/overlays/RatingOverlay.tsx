@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Overlay } from '../ui/Overlay';
-import { useGameStore, computeScoreFromPlayer, computePlayerHash } from '../../state/gameStore';
+import { useGameStore, computeScoreFromPlayer, computePlayerHash, fromBase64 } from '../../state/gameStore';
 import { RectButton } from '../ui/RectButton';
 import { soundManager } from '../../audio/soundManager';
 
@@ -32,7 +32,7 @@ export function RatingOverlay({ open, onClose }: { open: boolean; onClose: () =>
           if (!saveMatch) return null;
           
           try {
-            const decoded = atob(saveMatch[1]);
+            const decoded = fromBase64(saveMatch[1]);
             const save = JSON.parse(decoded);
             
             if (!save.player || !save.hash) return null;
@@ -75,9 +75,17 @@ export function RatingOverlay({ open, onClose }: { open: boolean; onClose: () =>
       return;
     }
     
+    // Отдельный try/catch для экспорта — самая частая точка отказа
+    let saveBase64: string;
     try {
-      const saveBase64 = exportForLeaderboard();
-      
+      saveBase64 = exportForLeaderboard();
+    } catch (e) {
+      console.error('exportForLeaderboard failed:', e);
+      alert('Ошибка кодирования сохранения: ' + (e instanceof Error ? e.message : String(e)));
+      return;
+    }
+    
+    try {
       const body = 
         `Мой рейтинг в Fold, Trade & Battle:\n\n` +
         `- Квесты: ${player.totalQuestsCompleted}\n` +
@@ -90,18 +98,16 @@ export function RatingOverlay({ open, onClose }: { open: boolean; onClose: () =>
       
       const title = `[SCORE] ${totalScore} - ${player.name}`;
       
-      // Копируем тело в буфер обмена
       let copied = false;
       try {
         await navigator.clipboard.writeText(body);
         copied = true;
-      } catch {
-        // Fallback: не удалось скопировать (например, нет разрешения)
+      } catch (clipErr) {
+        console.warn('Clipboard write failed:', clipErr);
         copied = false;
       }
       
       if (copied) {
-        // Открываем GitHub с коротким URL — только заголовок
         const url = `${REPO_URL}/issues/new?title=${encodeURIComponent(title)}`;
         window.open(url, '_blank', 'noopener');
         
@@ -113,20 +119,19 @@ export function RatingOverlay({ open, onClose }: { open: boolean; onClose: () =>
           alert(
             '✅ Текст рейтинга скопирован в буфер обмена!\n\n' +
             'Что делать дальше:\n' +
-            '1. На открывшейся странице GitHub вставьте текст в большое поле "Leave a comment" (Ctrl+V или Cmd+V).\n' +
+            '1. На открывшейся странице GitHub вставьте текст в поле "Leave a comment" (Ctrl+V).\n' +
             '2. Нажмите зелёную кнопку "Submit new issue".\n' +
             '3. Вернитесь в игру и подождите минуту — ваша запись появится в рейтинге.'
           );
         }, 300);
       } else {
-        // Если не удалось скопировать — показываем ручной режим
         setManualBody(body);
         setManualMode(true);
         setSubmitted(true);
       }
     } catch (e) {
       console.error('Ошибка при отправке:', e);
-      alert('Не удалось подготовить рейтинг. Попробуйте ещё раз.');
+      alert('Не удалось подготовить рейтинг.\nОшибка: ' + (e instanceof Error ? e.message : String(e)));
     }
   };
 

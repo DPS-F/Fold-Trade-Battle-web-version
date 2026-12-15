@@ -136,7 +136,12 @@ export function computePlayerHash(player: PlayerState): string {
   };
   return fnv1a(SAVE_SALT + JSON.stringify(critical));
 }
-
+export function fromBase64(b64: string): string {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
 export function computeScoreFromPlayer(p: PlayerState): number {
   const questScore = p.totalQuestsCompleted * 1;
   const businessScore = p.businessWins * 2;
@@ -672,6 +677,12 @@ export const useGameStore = create<GameState>((set, get) => ({
     const p = get().player;
     const hash = computePlayerHash(p);
     const saveData = { version: 1, player: p, hash };
-    return btoa(JSON.stringify(saveData));
+    const str = JSON.stringify(saveData);
+    
+    // Правильное UTF-8 → base64 (btoa не работает с кириллицей)
+    const bytes = new TextEncoder().encode(str);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
   },
 }));

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Overlay } from '../ui/Overlay';
 import { useGameStore, computeScoreFromPlayer, computePlayerHash } from '../../state/gameStore';
 import { RectButton } from '../ui/RectButton';
+import { soundManager } from '../../audio/soundManager';
 
 const REPO_URL = 'https://github.com/DPS-F/Fold-Trade-Battle-web-version';
 
@@ -12,6 +13,9 @@ export function RatingOverlay({ open, onClose }: { open: boolean; onClose: () =>
   
   const [leaderboard, setLeaderboard] = useState<{name: string, score: number, verified: boolean}[]>([]);
   const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [manualMode, setManualMode] = useState(false);
+  const [manualBody, setManualBody] = useState('');
 
   const totalScore = computeScore();
 
@@ -24,12 +28,8 @@ export function RatingOverlay({ open, onClose }: { open: boolean; onClose: () =>
       const scores = data
         .filter((issue: any) => issue.title.startsWith('[SCORE]'))
         .map((issue: any) => {
-          // Пытаемся распарсить save из тела
           const saveMatch = issue.body?.match(/SAVE_BASE64:(\S+)/);
-          if (!saveMatch) {
-            // Нет save → невалидная заявка, исключаем
-            return null;
-          }
+          if (!saveMatch) return null;
           
           try {
             const decoded = atob(saveMatch[1]);
@@ -37,14 +37,9 @@ export function RatingOverlay({ open, onClose }: { open: boolean; onClose: () =>
             
             if (!save.player || !save.hash) return null;
             
-            // Проверяем хэш
             const expectedHash = computePlayerHash(save.player);
-            if (expectedHash !== save.hash) {
-              // Save был изменён или хэш не совпал
-              return null;
-            }
+            if (expectedHash !== save.hash) return null;
             
-            // Пересчитываем счёт из save (не доверяем заявленному)
             const computedScore = computeScoreFromPlayer(save.player);
             
             return { 
@@ -67,28 +62,82 @@ export function RatingOverlay({ open, onClose }: { open: boolean; onClose: () =>
   };
 
   useEffect(() => {
-    if (open) fetchLeaderboard();
+    if (open) {
+      fetchLeaderboard();
+      setSubmitted(false);
+      setManualMode(false);
+    }
   }, [open]);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (player._tampered) {
       alert('⚠️ Ваше сохранение было изменено. Отправка в рейтинг недоступна.');
       return;
     }
     
-    const saveBase64 = exportForLeaderboard();
-    const title = encodeURIComponent(`[SCORE] ${totalScore} - ${player.name}`);
-    const body = encodeURIComponent(
-      `Мой рейтинг в Fold, Trade & Battle:\n\n` +
-      `- Квесты: ${player.totalQuestsCompleted}\n` +
-      `- Бизнес-победы: ${player.businessWins}\n` +
-      `- Бои: ${player.battleWins}\n` +
-      `- Концовки: ${player.endings.length}\n\n` +
-      `**Итого: ${totalScore} очков**\n\n` +
-      `(Служебная строка для валидации рейтинга, не удаляйте её!)\n` +
-      `SAVE_BASE64:${saveBase64}`
-    );
-    window.open(`${REPO_URL}/issues/new?title=${title}&body=${body}`, '_blank');
+    try {
+      const saveBase64 = exportForLeaderboard();
+      
+      const body = 
+        `Мой рейтинг в Fold, Trade & Battle:\n\n` +
+        `- Квесты: ${player.totalQuestsCompleted}\n` +
+        `- Бизнес-победы: ${player.businessWins}\n` +
+        `- Бои: ${player.battleWins}\n` +
+        `- Концовки: ${player.endings.length}\n\n` +
+        `**Итого: ${totalScore} очков**\n\n` +
+        `(Служебная строка для валидации рейтинга, не удаляйте её!)\n` +
+        `SAVE_BASE64:${saveBase64}`;
+      
+      const title = `[SCORE] ${totalScore} - ${player.name}`;
+      
+      // Копируем тело в буфер обмена
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(body);
+        copied = true;
+      } catch {
+        // Fallback: не удалось скопировать (например, нет разрешения)
+        copied = false;
+      }
+      
+      if (copied) {
+        // Открываем GitHub с коротким URL — только заголовок
+        const url = `${REPO_URL}/issues/new?title=${encodeURIComponent(title)}`;
+        window.open(url, '_blank', 'noopener');
+        
+        setSubmitted(true);
+        setManualBody(body);
+        soundManager.stamp();
+        
+        setTimeout(() => {
+          alert(
+            '✅ Текст рейтинга скопирован в буфер обмена!\n\n' +
+            'Что делать дальше:\n' +
+            '1. На открывшейся странице GitHub вставьте текст в большое поле "Leave a comment" (Ctrl+V или Cmd+V).\n' +
+            '2. Нажмите зелёную кнопку "Submit new issue".\n' +
+            '3. Вернитесь в игру и подождите минуту — ваша запись появится в рейтинге.'
+          );
+        }, 300);
+      } else {
+        // Если не удалось скопировать — показываем ручной режим
+        setManualBody(body);
+        setManualMode(true);
+        setSubmitted(true);
+      }
+    } catch (e) {
+      console.error('Ошибка при отправке:', e);
+      alert('Не удалось подготовить рейтинг. Попробуйте ещё раз.');
+    }
+  };
+
+  const handleCopyManual = async () => {
+    try {
+      await navigator.clipboard.writeText(manualBody);
+      alert('Текст скопирован в буфер обмена! Вставьте его в поле "Leave a comment" на GitHub.');
+      soundManager.stamp();
+    } catch {
+      alert('Не удалось скопировать. Выделите текст вручную и нажмите Ctrl+C.');
+    }
   };
 
   return (
@@ -107,12 +156,56 @@ export function RatingOverlay({ open, onClose }: { open: boolean; onClose: () =>
           </div>
         ) : (
           <>
-            <RectButton onClick={handleSubmit} style={{ marginTop: 16, background: 'var(--gold)', color: 'var(--burned)', fontWeight: 'bold' }}>
-              Выложить прогресс на GitHub
-            </RectButton>
-            <div style={{ fontSize: 10, opacity: 0.5, marginTop: 8, maxWidth: 400, margin: '8px auto 0' }}>
-              Откроется страница GitHub. Нажмите "Submit new issue", чтобы игра засчитала ваш рейтинг. Рейтинг будет проверен по вашим игровым данным.
-            </div>
+            {!submitted && (
+              <>
+                <RectButton onClick={handleSubmit} style={{ marginTop: 16, background: 'var(--gold)', color: 'var(--burned)', fontWeight: 'bold' }}>
+                  Выложить прогресс на GitHub
+                </RectButton>
+                <div style={{ fontSize: 10, opacity: 0.5, marginTop: 8, maxWidth: 400, margin: '8px auto 0' }}>
+                  Откроется GitHub, а текст рейтинга автоматически скопируется в буфер. Вам останется вставить его и нажать "Submit new issue".
+                </div>
+              </>
+            )}
+            
+            {submitted && !manualMode && (
+              <div style={{ marginTop: 16, padding: 12, background: 'rgba(40, 120, 40, 0.15)', border: '1px solid #2c7a2c', borderRadius: 4, fontSize: 12, textAlign: 'left' }}>
+                <b>✅ Текст скопирован в буфер!</b><br/>
+                1. Вставьте его в поле "Leave a comment" на GitHub (Ctrl+V).<br/>
+                2. Нажмите "Submit new issue".<br/>
+                3. Подождите ~минуту и обновите рейтинг.
+                <div style={{ marginTop: 8 }}>
+                  <RectButton onClick={() => { setSubmitted(false); fetchLeaderboard(); }} style={{ fontSize: 11, padding: '4px 10px' }}>
+                    🔄 Обновить рейтинг
+                  </RectButton>
+                </div>
+              </div>
+            )}
+            
+            {manualMode && (
+              <div style={{ marginTop: 16, padding: 12, background: 'rgba(180, 150, 40, 0.15)', border: '1px solid var(--gold)', borderRadius: 4, textAlign: 'left' }}>
+                <div style={{ fontSize: 12, marginBottom: 8 }}>
+                  ⚠️ Автоматическое копирование не сработало. Скопируйте текст вручную:
+                </div>
+                <textarea
+                  readOnly
+                  value={manualBody}
+                  onClick={(e) => (e.target as HTMLTextAreaElement).select()}
+                  style={{ 
+                    width: '100%', height: 100, fontSize: 10, fontFamily: 'monospace',
+                    background: 'var(--paper)', padding: 8, border: '1px solid var(--paper-edge)',
+                    borderRadius: 4, resize: 'vertical'
+                  }}
+                />
+                <div style={{ display: 'flex', gap: 8, marginTop: 8, justifyContent: 'center' }}>
+                  <RectButton onClick={handleCopyManual} style={{ fontSize: 11, padding: '6px 12px' }}>
+                    📋 Копировать ещё раз
+                  </RectButton>
+                  <RectButton onClick={() => window.open(`${REPO_URL}/issues/new?title=${encodeURIComponent(`[SCORE] ${totalScore} - ${player.name}`)}`, '_blank')} style={{ fontSize: 11, padding: '6px 12px' }}>
+                    Открыть GitHub
+                  </RectButton>
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>

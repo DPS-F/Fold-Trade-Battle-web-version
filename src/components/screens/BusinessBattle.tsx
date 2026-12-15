@@ -18,7 +18,6 @@ export function BusinessBattle() {
   const winnerId = useBusinessStore(s => s.winnerId);
   const log = useBusinessStore(s => s.log);
   const rollDice = useBusinessStore(s => s.rollDice);
-  
   const tokenSkin = useGameStore(s => s.player.tokenSkin);
   const openOverlay = useGameStore(s => s.openOverlay);
   const overlayStack = useGameStore(s => s.overlayStack);
@@ -31,13 +30,21 @@ export function BusinessBattle() {
   const cell = BOARD[currentPlayer?.position || 0];
 
   // Автоматическое открытие оверлеев при попадании на клетку
+  const autoRoll = useGameStore(s => s.player.autoRollEnabled);
   useEffect(() => {
     if (isPlayerTurn && phase === 'action' && currentPlayer) {
       if (cell === 'market') openOverlay('market');
       if (cell === 'production') openOverlay('production');
     }
   }, [isPlayerTurn, phase, cell, currentPlayer, openOverlay]);
-
+  useEffect(() => {
+    if (autoRoll && isPlayerTurn && phase === 'idle' && !winnerId) {
+      const timer = setTimeout(() => {
+        rollDice();
+      }, 600);
+      return () => clearTimeout(timer);
+    }
+  }, [autoRoll, isPlayerTurn, phase, winnerId, rollDice]);
   // Горячие клавиши (только когда не ход игрока и ничего не открыто)
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -121,6 +128,14 @@ export function BusinessBattle() {
            >
              Рынок (M)
            </button>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontFamily: 'var(--font-typewriter)', fontSize: 12 }}>
+            <input 
+              type="checkbox" 
+              checked={autoRoll}
+              onChange={() => useGameStore.getState().toggleAutoRoll()}
+            />
+            🎲 Автобросок кубика
+          </label>
         </div>
       </div>
 

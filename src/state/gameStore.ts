@@ -43,6 +43,8 @@ export interface PlayerState {
   bpClaimedLevels: number[];
   tokenSkin: 'default' | 'silver' | 'gold';
   dataCollectionEnabled: boolean;
+  autoRollEnabled: boolean;
+  _tampered: boolean; // Флаг подмены save
 }
 
 export interface BusinessWinRewards {
@@ -77,6 +79,9 @@ export interface GameState {
   setTutorialStep: (step: number) => void;
   checkRetroactiveAchievements: () => void;
   toggleDataCollection: () => void;
+  toggleAutoRoll: () => void;
+  computeScore: () => number;
+  exportForLeaderboard: () => string;
 }
 
 const DEFAULT_PLAYER: PlayerState = {
@@ -90,10 +95,57 @@ const DEFAULT_PLAYER: PlayerState = {
   dailyQuests: [], questProgress: {}, questsClaimed: [], lastQuestDate: '',
   tutorialCompleted: false, tutorialStep: 0, endings: [], activeEnding: null,
   bpLevel: 0, bpClaimedLevels: [], tokenSkin: 'default',
-  dataCollectionEnabled: false,
+  dataCollectionEnabled: false, autoRollEnabled: false, _tampered: false,
 };
 
 const STORAGE_KEY = 'ftb-save-v1';
+const SAVE_SALT = 'ftb|2024|' + 'a8f3c2e9b1d4f5e6';
+
+// Простой FNV-1a хэш (синхронный, без async)
+function fnv1a(str: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+// Экспортируем для использования в RatingOverlay
+export function computePlayerHash(player: PlayerState): string {
+  const critical = {
+    level: player.level,
+    coins: player.coins,
+    diamonds: player.diamonds,
+    paper: player.paper,
+    businessWins: player.businessWins,
+    battleWins: player.battleWins,
+    cyclesDone: player.cyclesDone,
+    visasOwned: [...player.visasOwned].sort(),
+    visaPieces: player.visaPieces,
+    achievements: [...player.achievements].sort(),
+    endings: [...player.endings].sort(),
+    fleet: player.fleet,
+    shipsFolded: player.shipsFolded,
+    wheelSpins: player.wheelSpins,
+    pinballPockets: player.pinballPockets,
+    totalQuestsCompleted: player.totalQuestsCompleted,
+    totalDailyClaims: player.totalDailyClaims,
+    bpLevel: player.bpLevel,
+    unlockedTemplates: [...player.unlockedTemplates].sort(),
+  };
+  return fnv1a(SAVE_SALT + JSON.stringify(critical));
+}
+
+export function computeScoreFromPlayer(p: PlayerState): number {
+  const questScore = p.totalQuestsCompleted * 1;
+  const businessScore = p.businessWins * 2;
+  const battleScore = Math.floor(p.battleWins / 4) * 1;
+  const normalEndings = p.endings.filter(e => e !== 'true_ending').length;
+  const hasTrueEnding = p.endings.includes('true_ending');
+  const endingScore = (normalEndings * 52) + (hasTrueEnding ? 67 : 0);
+  return questScore + businessScore + battleScore + endingScore;
+}
 
 function checkLevelUp(p: PlayerState): PlayerState {
   const required = p.level <= 3 ? 1 : p.level <= 6 ? 2 : p.level <= 9 ? 3 : 5;
@@ -123,7 +175,7 @@ function generateDailyQuests(playerVisas: string[]): string[] {
   return shuffled.slice(0, 5).map(q => q.id);
 }
 
-function loadFromStorage(): Partial<PlayerState> | null {
+function loadFromStorage(): { player: Partial<PlayerState>; tampered: boolean } | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
@@ -139,24 +191,47 @@ function loadFromStorage(): Partial<PlayerState> | null {
       if (p.tutorialCompleted && (!p.tutorialStep || p.tutorialStep === 0)) p.tutorialStep = 8;
       if (p.currentLevelBusinessWins === undefined) p.currentLevelBusinessWins = 0;
       if (p.currentLevelBattleWins === undefined) p.currentLevelBattleWins = 0;
-      if (p.shipsFolded === undefined) p.shipsFolded = 0;
       if (p.totalDailyClaims === undefined) p.totalDailyClaims = 0;
       if (p.wheelSpins === undefined) p.wheelSpins = 0;
+      if (p.autoRollEnabled === undefined) p.autoRollEnabled = false;
+      if (p._tampered === undefined) p._tampered = false;
+      
+      // Миграция: оцениваем сложенные корабли по боевой активности
+      if (p.shipsFolded === undefined || p.shipsFolded === 0) {
+        // Примерно: каждый бой = 1 корабль, каждый уровень = ещё пара
+        p.shipsFolded = Math.max(p.battleWins, p.level * 2);
+      }
 
-      return p;
+      // Проверка хэша
+      let tampered = false;
+      if (parsed.hash) {
+        const expectedHash = computePlayerHash(p as PlayerState);
+        if (parsed.hash !== expectedHash) {
+          tampered = true;
+          p._tampered = true;
+        }
+      }
+      // Если хэша нет (старая версия) — не считаем tampered
+
+      return { player: p, tampered };
     }
   } catch (e) {}
   return null;
 }
 
 export function saveToStorage(player: PlayerState) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, player })); } catch (e) {}
+  try {
+    // Вычисляем хэш (исключая флаг _tampered из хэша, чтобы он не менял хэш сам по себе)
+    const hashPlayer = { ...player, _tampered: false };
+    const hash = computePlayerHash(hashPlayer);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, player, hash }));
+  } catch (e) {}
 }
 
 const saved = loadFromStorage();
 
 export const useGameStore = create<GameState>((set, get) => ({
-  screen: 'loading', overlayStack: [], player: { ...DEFAULT_PLAYER, ...saved }, loaded: false,
+  screen: 'loading', overlayStack: [], player: { ...DEFAULT_PLAYER, ...(saved?.player || {}) }, loaded: false,
 
   setScreen: (s) => set({ screen: s, overlayStack: [] }),
   openOverlay: (o) => set((state) => {
@@ -197,7 +272,6 @@ export const useGameStore = create<GameState>((set, get) => ({
     const player = { ...p, visaPieces: pieces, visasOwned: newVisasOwned };
     set({ player }); saveToStorage(player);
     
-    // Проверка ачивок
     if (newVisasOwned.length >= 3) get().unlockAchievement('collector_1');
     if (newVisasOwned.length >= 5) get().unlockAchievement('collector_2');
     if (newVisasOwned.length >= 8) get().unlockAchievement('collector_3');
@@ -222,6 +296,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   
   markLoaded: () => {
     set({ loaded: true });
+    if (saved?.tampered) {
+      setTimeout(() => alert('⚠️ Обнаружена модификация сохранения. Некоторые функции (например, рейтинг) могут быть ограничены. Если это ошибка — загрузите сохранение из файла.'), 1000);
+    }
     get().checkRetroactiveAchievements();
   },
 
@@ -285,11 +362,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   registerBusinessWin: (rewards) => {
     const { baseCoins, basePaper, bonusCoins, bonusPaper, wonVs3, noPenalty, closedVisas, playedVisas } = rewards;
     
-    // Сначала применяем награды (это обновит стейт)
     get().addCoins(baseCoins + bonusCoins);
     get().addPaper(basePaper + bonusPaper);
     
-    // Теперь берем свежий стейт и обновляем победы
     const p = get().player;
     const updatedPlayer = {
       ...p,
@@ -299,7 +374,6 @@ export const useGameStore = create<GameState>((set, get) => ({
     const finalPlayer = checkLevelUp(updatedPlayer);
     set({ player: finalPlayer }); saveToStorage(finalPlayer);
 
-    // Ачивки
     get().unlockAchievement('first_business_win');
     if (finalPlayer.businessWins >= 10) get().unlockAchievement('business_10');
     if (finalPlayer.businessWins >= 25) get().unlockAchievement('business_25');
@@ -307,14 +381,12 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (noPenalty) get().unlockAchievement('win_no_penalty');
     if (closedVisas.length > 0) get().unlockAchievement('close_visa');
     
-    // Комбо
     if (playedVisas.includes('zhiest') && playedVisas.includes('badyaga')) get().unlockAchievement('combo_food_drink');
     if (playedVisas.includes('shesterka') && playedVisas.includes('rtut')) get().unlockAchievement('combo_hardware');
     if (playedVisas.includes('tyaplyap') && playedVisas.includes('zhivchik')) get().unlockAchievement('combo_labor_fish');
     if (playedVisas.includes('oskolok') && playedVisas.includes('time2359')) get().unlockAchievement('combo_time_glass');
     if (playedVisas.includes('smetana') && playedVisas.includes('alebusiness')) get().unlockAchievement('combo_fuel_money');
 
-    // Квесты на редкость
     const ownedRarities = playedVisas.map(id => ALL_VISAS.find(v => v.id === id)?.rarity);
     p.dailyQuests.forEach(qId => {
        const q = ALL_QUESTS.find(x => x.id === qId);
@@ -329,29 +401,35 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   registerBattleWin: (isBoss, flawless) => {
-    // Шансы зависят от количества собранных визиток
-    const collectedCount = get().player.visasOwned.length;
-    const roll = Math.random() * 100;
-    let rarity: Rarity = 'simple';
-
-    if (collectedCount >= 8) {
-        // Буст для последних двух
-        if (roll >= 85) rarity = 'collection';
-        else if (roll >= 65) rarity = 'legendary';
-        else if (roll >= 45) rarity = 'epic';
-        else if (roll >= 25) rarity = 'rare';
-    } else {
-        // Обычные шансы
-        if (roll >= 95) rarity = 'collection';
-        else if (roll >= 85) rarity = 'legendary';
-        else if (roll >= 65) rarity = 'epic';
-        else if (roll >= 35) rarity = 'rare';
-    }
-
-    if (Math.random() <= 0.75) {
-        const p = get().player;
-        const visasOfRarity = ALL_VISAS.filter(v => v.rarity === rarity);
-        let targetVisa = visasOfRarity.find(v => (p.visaPieces[v.id] || 0) < v.piecesRequired);
+    const p = get().player;
+    
+    // === ИСПРАВЛЕННЫЙ ДРОП ВИЗИТОК ===
+    // Определяем, какие редкости ещё НЕ собраны полностью
+    const raritiesList: Rarity[] = ['simple', 'rare', 'epic', 'legendary', 'collection'];
+    const missingRarities = raritiesList.filter(r => {
+      const visasOfR = ALL_VISAS.filter(v => v.rarity === r);
+      return visasOfR.some(v => (p.visaPieces[v.id] || 0) < v.piecesRequired);
+    });
+    
+    // Если все собраны — просто бумага
+    if (missingRarities.length > 0 && Math.random() <= 0.75) {
+        // Взвешиваем: редкие редкости получают больше шансов, когда их мало осталось
+        // Базовые веса: simple=35, rare=30, epic=20, legendary=10, collection=5
+        const baseWeights: Record<Rarity, number> = { simple: 35, rare: 30, epic: 20, legendary: 10, collection: 5 };
+        
+        // Убираем собранные редкости из пула
+        const pool = missingRarities.map(r => ({ rarity: r, weight: baseWeights[r] }));
+        const totalWeight = pool.reduce((sum, x) => sum + x.weight, 0);
+        
+        let roll = Math.random() * totalWeight;
+        let chosenRarity: Rarity = pool[0].rarity;
+        for (const item of pool) {
+            roll -= item.weight;
+            if (roll <= 0) { chosenRarity = item.rarity; break; }
+        }
+        
+        const visasOfRarity = ALL_VISAS.filter(v => v.rarity === chosenRarity);
+        const targetVisa = visasOfRarity.find(v => (p.visaPieces[v.id] || 0) < v.piecesRequired);
         
         if (targetVisa) {
           get().addVisaPiece(targetVisa.id, 1);
@@ -360,12 +438,11 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     get().addCoins(50);
 
-    // Берем свежий стейт и обновляем победы
-    const p = get().player;
+    const p2 = get().player;
     const updatedPlayer = {
-      ...p,
-      battleWins: p.battleWins + 1,
-      currentLevelBattleWins: p.currentLevelBattleWins + 1
+      ...p2,
+      battleWins: p2.battleWins + 1,
+      currentLevelBattleWins: p2.currentLevelBattleWins + 1
     };
     const finalPlayer = checkLevelUp(updatedPlayer);
     set({ player: finalPlayer }); saveToStorage(finalPlayer);
@@ -390,7 +467,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   claimDailyBonus: (coins, paper) => {
     const today = new Date().toDateString();
     const p = get().player;
-    if (p.lastLoginDate === today) return; // Уже получил сегодня
+    if (p.lastLoginDate === today) return;
     
     const yesterday = new Date(Date.now() - 86400000).toDateString();
     const newStreak = p.lastLoginDate === yesterday ? p.loginStreak + 1 : 1;
@@ -406,7 +483,6 @@ export const useGameStore = create<GameState>((set, get) => ({
     get().addCoins(coins);
     get().addPaper(paper);
 
-    // Свежий стейт для безопасного обновления
     const p2 = get().player;
     const player = { 
       ...p2, 
@@ -437,9 +513,18 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (rewardType === 'diamonds') get().addDiamonds(amount);
     if (rewardType === 'paper') get().addPaper(amount);
     if (rewardType === 'visaPiece') {
-       const pool = ALL_VISAS.filter(v => v.rarity === 'simple' || v.rarity === 'rare');
-       const target = pool[Math.floor(Math.random() * pool.length)];
-       get().addVisaPiece(target.id, 1);
+       // Для колеса тоже учитываем неполные редкости
+       const raritiesList: Rarity[] = ['simple', 'rare', 'epic', 'legendary', 'collection'];
+       const missingRarities = raritiesList.filter(r => {
+          const visasOfR = ALL_VISAS.filter(v => v.rarity === r);
+          return visasOfR.some(v => (p.visaPieces[v.id] || 0) < v.piecesRequired);
+       });
+       if (missingRarities.length > 0) {
+           const targetRarity = missingRarities[Math.floor(Math.random() * missingRarities.length)];
+           const pool = ALL_VISAS.filter(v => v.rarity === targetRarity);
+           const target = pool.find(v => (p.visaPieces[v.id] || 0) < v.piecesRequired);
+           if (target) get().addVisaPiece(target.id, 1);
+       }
     }
     
     const p2 = get().player;
@@ -574,5 +659,19 @@ export const useGameStore = create<GameState>((set, get) => ({
   toggleDataCollection: () => {
     const player = { ...get().player, dataCollectionEnabled: !get().player.dataCollectionEnabled };
     set({ player }); saveToStorage(player);
-  }
+  },
+
+  toggleAutoRoll: () => {
+    const player = { ...get().player, autoRollEnabled: !get().player.autoRollEnabled };
+    set({ player }); saveToStorage(player);
+  },
+
+  computeScore: () => computeScoreFromPlayer(get().player),
+
+  exportForLeaderboard: () => {
+    const p = get().player;
+    const hash = computePlayerHash(p);
+    const saveData = { version: 1, player: p, hash };
+    return btoa(JSON.stringify(saveData));
+  },
 }));

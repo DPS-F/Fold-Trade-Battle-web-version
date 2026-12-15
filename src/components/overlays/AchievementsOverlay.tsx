@@ -19,6 +19,12 @@ export function AchievementsOverlay({ open, onClose }: { open: boolean; onClose:
       case 'pinball_100': return { cur: player.pinballPockets, max: 100 };
       case 'rich_man': return { cur: player.coins, max: 1000 };
       case 'rich_2000': return { cur: player.coins, max: 2000 };
+      case 'master_craftsman': return { cur: player.shipsFolded, max: 20 };
+      case 'wheel_master': return { cur: player.wheelSpins, max: 10 };
+      case 'daily_3': return { cur: player.totalDailyClaims, max: 3 };
+      case 'daily_7': return { cur: player.totalDailyClaims, max: 7 };
+      case 'daily_14': return { cur: player.totalDailyClaims, max: 14 };
+      case 'pinball_252': return { cur: player.pinballPockets, max: 252 };
       default: return null;
     }
   };
